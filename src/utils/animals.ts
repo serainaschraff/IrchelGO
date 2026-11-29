@@ -7,6 +7,7 @@ import { crystalVariants } from "../animals/crystal";
 import { duckVariants } from "../animals/duck";
 import { dwarfVariants } from "../animals/dwarf";
 import { eagleVariants } from "../animals/eagle";
+import { finalAnimalDefinitions } from "../animals/finalAnimals";
 import { fishVariants } from "../animals/fish";
 import { foxVariants } from "../animals/fox";
 import { hedgehogVariants } from "../animals/hedgehog";
@@ -31,6 +32,7 @@ export const animalRegistry: readonly AnimalDefinition[] = [
   ...foxVariants,
   ...ibexVariants,
   ...wolfVariants,
+  ...finalAnimalDefinitions,
   ...butterflyVariants,
   ...pigVariants,
   ...bearVariants,
@@ -53,10 +55,10 @@ export const animalRegistry: readonly AnimalDefinition[] = [
 
 export const encounterRules = {
   moveOnDistanceMeters: 10,
-  cameraTurnThresholdRadians: (30 * Math.PI) / 180,
+  cameraTurnThresholdRadians: (90 * Math.PI) / 180,
   cameraTurnResetRadians: (20 * Math.PI) / 180,
   cameraTurnCooldownMs: 15_000,
-  cameraTurnChance: 1,
+  cameraTurnChance: 0.3,
 } as const;
 
 export type CameraPanState = {

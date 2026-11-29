@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   BufferGeometry,
   CylinderGeometry,
@@ -9,6 +11,7 @@ import {
   Vector3,
 } from "three";
 import { disposeThreeObject } from "../../src/utils/three";
+import { finalAnimalDefinitions } from "../../src/animals/finalAnimals";
 import {
   animalRegistry,
   chooseRandomAnimal,
@@ -26,7 +29,11 @@ afterEach(() => {
 });
 
 function getModelMeshes(animalId: string) {
-  const model = getAnimalDefinition(animalId).createWorldModel();
+  const definition = getAnimalDefinition(animalId);
+  if (!definition.createWorldModel) {
+    throw new Error(`Animal "${animalId}" has no procedural world model.`);
+  }
+  const model = definition.createWorldModel();
   const meshes: Mesh[] = [];
   model.traverse((object) => {
     if (object instanceof Mesh) meshes.push(object);
@@ -35,6 +42,39 @@ function getModelMeshes(animalId: string) {
 }
 
 describe("animal registry", () => {
+  it("registers every final GLB asset with a unique ID and filename", () => {
+    const ids = finalAnimalDefinitions.map((animal) => animal.id);
+    const files = finalAnimalDefinitions.map((animal) => animal.glbFile);
+
+    expect(finalAnimalDefinitions).toHaveLength(13);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(files).size).toBe(files.length);
+    for (const animal of finalAnimalDefinitions) {
+      expect(animal.glbFile?.toLowerCase()).toMatch(/\.glb$/);
+      expect(getAnimalDefinition(animal.id)).toBe(animal);
+    }
+  });
+
+  it("keeps all optimized final models as static meshes", () => {
+    for (const animal of finalAnimalDefinitions) {
+      const filePath = resolve("public/models", animal.glbFile ?? "");
+      const bytes = readFileSync(filePath);
+      expect(bytes.toString("ascii", 0, 4)).toBe("glTF");
+      expect(bytes.readUInt32LE(4)).toBe(2);
+      expect(bytes.readUInt32LE(8)).toBe(bytes.length);
+
+      const jsonLength = bytes.readUInt32LE(12);
+      const gltf = JSON.parse(bytes.toString("utf8", 20, 20 + jsonLength));
+      expect(gltf.skins ?? []).toHaveLength(0);
+      for (const mesh of gltf.meshes ?? []) {
+        for (const primitive of mesh.primitives ?? []) {
+          expect(primitive.attributes).not.toHaveProperty("JOINTS_0");
+          expect(primitive.attributes).not.toHaveProperty("WEIGHTS_0");
+        }
+      }
+    }
+  });
+
   it("contains unique, resolvable animal IDs", () => {
     const ids = animalRegistry.map((animal) => animal.id);
 
@@ -54,6 +94,13 @@ describe("animal registry", () => {
 
   it("builds visible models for every registered animal variant", () => {
     for (const definition of animalRegistry) {
+      if (definition.glbFile) {
+        expect(definition.glbFile.toLowerCase()).toMatch(/\.glb$/);
+        continue;
+      }
+      if (!definition.createWorldModel || !definition.WebXRModel) {
+        throw new Error(`Animal "${definition.id}" has no complete model definition.`);
+      }
       const model = definition.createWorldModel();
       expect(model.children.length, `${definition.name} should have visible geometry`).toBeGreaterThan(0);
       disposeThreeObject(model);
@@ -615,7 +662,11 @@ describe("chooseRandomAnimal", () => {
 });
 
 describe("camera-pan encounter rules", () => {
-  it("waits below the turn threshold and triggers once after cooldown", () => {
+  it("uses the original 90-degree threshold and 30% encounter chance", () => {
+    expect(encounterRules.cameraTurnThresholdRadians).toBeCloseTo(Math.PI / 2);
+    expect(encounterRules.cameraTurnChance).toBe(0.3);
+
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.29);
     const state: CameraPanState = { latched: false, lastAttemptAt: 0 };
 
     expect(
@@ -638,6 +689,15 @@ describe("camera-pan encounter rules", () => {
         encounterRules.cameraTurnThresholdRadians,
         40_000,
         state,
+      ),
+    ).toBe(false);
+
+    random.mockReturnValue(0.3);
+    expect(
+      shouldStartEncounterAfterCameraPan(
+        encounterRules.cameraTurnThresholdRadians,
+        20_000,
+        { latched: false, lastAttemptAt: 0 },
       ),
     ).toBe(false);
   });

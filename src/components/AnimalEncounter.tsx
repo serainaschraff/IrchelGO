@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useXRHitTest } from "@react-three/xr";
 import { Matrix4, Quaternion, Vector3 } from "three";
+import GLBAnimalModel from "./GLBAnimalModel";
 import {
   getAnimalDefinition,
   shouldStartEncounterAfterCameraPan,
@@ -175,7 +176,21 @@ export default function AnimalEncounter({
   });
 
   if (!placement) return null;
-  const AnimalModel = getAnimalDefinition(animalId).WebXRModel;
+  const animal = getAnimalDefinition(animalId);
+  if (animal.glbFile) {
+    return (
+      <GLBAnimalModel
+        glbFile={animal.glbFile}
+        position={placement.position}
+        rotation={[0, placement.yaw, 0]}
+        onStatus={updateStatus}
+      />
+    );
+  }
+  const AnimalModel = animal.WebXRModel;
+  if (!AnimalModel) {
+    throw new Error(`Animal "${animalId}" has no WebXR model or GLB file.`);
+  }
   return (
     <AnimalModel
       position={placement.position}

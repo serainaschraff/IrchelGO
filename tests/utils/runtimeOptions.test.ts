@@ -13,7 +13,7 @@ describe("getARStartMode", () => {
 
   describe("getAppFlags", () => {
     it("supports multiple flags in one query string", () => {
-      expect(getAppFlags("?debug=1&force8thwall=1&game=1&ch=1&buli=1&outside=1&animal=1")).toEqual({
+      expect(getAppFlags("?debug=1&force8thwall=1&game=1&ch=1&buli=1&outside=1&animal=1&simple=1")).toEqual({
         debug: true,
         forceEightWall: true,
         game: true,
@@ -21,6 +21,7 @@ describe("getARStartMode", () => {
         buliMap: true,
         outside: true,
         animalGallery: true,
+        simpleAnimals: true,
       });
     });
 
@@ -33,6 +34,7 @@ describe("getARStartMode", () => {
         buliMap: false,
         outside: false,
         animalGallery: false,
+        simpleAnimals: false,
       });
     });
   });

@@ -1,4 +1,4 @@
-import { Mesh, type Material, type Object3D } from "three";
+import { Mesh, Texture, type Material, type Object3D } from "three";
 
 export function disposeThreeObject(root: Object3D) {
   root.traverse((object) => {
@@ -7,6 +7,11 @@ export function disposeThreeObject(root: Object3D) {
     const materials = Array.isArray(object.material)
       ? object.material
       : [object.material];
-    materials.forEach((material: Material) => material.dispose());
+    materials.forEach((material: Material) => {
+      Object.values(material).forEach((value) => {
+        if (value instanceof Texture) value.dispose();
+      });
+      material.dispose();
+    });
   });
 }

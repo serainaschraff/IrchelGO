@@ -16,6 +16,7 @@ import {
   shouldStartEncounterAfterCameraPan,
   type AnimalId,
 } from "./animals";
+import { loadAnimalGLB } from "./animalGLB";
 import { disposeThreeObject } from "./three";
 
 type StartEightWallOptions = {
@@ -114,6 +115,8 @@ let pipelineInstalled = false;
 let activeScene: Scene | null = null;
 let activeCamera: Camera | null = null;
 let activeAnimal: Group | null = null;
+let loadingAnimal = false;
+let pendingPlacementToken = 0;
 let activeCanvas: HTMLCanvasElement | null = null;
 let activeAnimalId: AnimalId | null = null;
 let onAnimalPlaced: (animalId: AnimalId, encounterNumber: number) => void = () => {};
@@ -122,7 +125,7 @@ let onNewEncounter: () => void = () => {};
 let encounterDirection: Vector3 | null = null;
 const cameraPanState = { latched: false, lastAttemptAt: 0 };
 let lastEncounterNumber = 0;
-const MIN_HORIZONTAL_ALIGNMENT = 0.5;
+const MIN_HORIZONTAL_ALIGNMENT = Math.SQRT1_2;
 const DEBUG_MARKER_LIMIT = 36;
 const FEATURE_POINT_HISTORY_MS = 6000;
 const FEATURE_POINT_DEDUP_DISTANCE = 0.05;
@@ -539,7 +542,7 @@ function formatHitDiagnostics(
     : "animal encounter paused until GPS matches the Fox area";
 
   const surfaceSummary = bestSurfaceHit
-    ? `Best actual surface: ${bestSurfaceHit.type}, ${Math.round((Math.acos(Math.min(1, bestHorizontalAlignment)) * 180) / Math.PI)}° from horizontal; ${bestHorizontalAlignment >= MIN_HORIZONTAL_ALIGNMENT ? "acceptable" : "too tilted (maximum allowed 60°)"}.`
+    ? `Best actual surface: ${bestSurfaceHit.type}, ${Math.round((Math.acos(Math.min(1, bestHorizontalAlignment)) * 180) / Math.PI)}° from horizontal; ${bestHorizontalAlignment >= MIN_HORIZONTAL_ALIGNMENT ? "acceptable" : "too tilted (maximum allowed 45°)"}.`
     : "No actual surface candidate returned.";
   const estimateSummary = featureEstimate
     ? `Experimental plane estimate supported by ${featureEstimate.supportCount} points across ${featureEstimate.sampleCount} camera samples (${featureEstimate.horizontalSpan.toFixed(2)} m span); view ray intersects it ${featureEstimate.distanceFromCamera.toFixed(1)} m ahead.`
@@ -548,8 +551,44 @@ function formatHitDiagnostics(
   return `${trackingSummary}. Hit test across ${samplePoints.length} camera points: ${hitSummary}. ${surfaceSummary} ${estimateSummary} ${placementAvailability}.`;
 }
 
-function placeAnimalFromSurfaceHit(hit: EightWallHit, status: string) {
-  if (!activeAnimalId || !activeScene || activeAnimal) return;
+async function placeAnimalFromSurfaceHit(hit: EightWallHit, status: string) {
+  if (!activeAnimalId || !activeScene || activeAnimal || loadingAnimal) return;
+
+  const scene = activeScene;
+  const animalId = activeAnimalId;
+  const encounterNumber = lastEncounterNumber;
+  const placementToken = ++pendingPlacementToken;
+  loadingAnimal = true;
+  let animal: Group;
+  try {
+    const definition = getAnimalDefinition(animalId);
+    if (definition.glbFile) {
+      animal = await loadAnimalGLB(definition.glbFile);
+    } else if (definition.createWorldModel) {
+      animal = definition.createWorldModel();
+    } else {
+      throw new Error(`Animal "${animalId}" has no 8th Wall model or GLB file.`);
+    }
+  } catch (error) {
+    if (placementToken === pendingPlacementToken) {
+      loadingAnimal = false;
+      const message = `Could not load animal "${animalId}": ${String(error)}`;
+      console.error(message, error);
+      onStatusChange(message);
+    }
+    return;
+  }
+
+  if (
+    placementToken !== pendingPlacementToken ||
+    activeScene !== scene ||
+    activeAnimalId !== animalId ||
+    lastEncounterNumber !== encounterNumber ||
+    activeAnimal
+  ) {
+    disposeThreeObject(animal);
+    return;
+  }
 
   const rotation = new Quaternion(
     hit.rotation.x,
@@ -557,11 +596,11 @@ function placeAnimalFromSurfaceHit(hit: EightWallHit, status: string) {
     hit.rotation.z,
     hit.rotation.w,
   );
-  const animal = getAnimalDefinition(activeAnimalId).createWorldModel();
   animal.position.set(hit.position.x, hit.position.y + 0.005, hit.position.z);
   animal.quaternion.copy(rotation);
-  activeScene.add(animal);
+  scene.add(animal);
   activeAnimal = animal;
+  loadingAnimal = false;
   encounterDirection = getCameraDirection();
   cameraPanState.latched = false;
   cameraPanState.lastAttemptAt = performance.now();
@@ -570,6 +609,8 @@ function placeAnimalFromSurfaceHit(hit: EightWallHit, status: string) {
 }
 
 function removeActiveAnimal() {
+  pendingPlacementToken += 1;
+  loadingAnimal = false;
   if (!activeAnimal) return;
   activeScene?.remove(activeAnimal);
   disposeThreeObject(activeAnimal);
@@ -638,7 +679,13 @@ function installPipeline(api: ReadyEightWallApi) {
         return;
       }
 
-      if (!activeScene || activeAnimal || !activeAnimalId || now - lastHitTestAt < 500) {
+      if (
+        !activeScene ||
+        activeAnimal ||
+        loadingAnimal ||
+        !activeAnimalId ||
+        now - lastHitTestAt < 500
+      ) {
         return;
       }
 

@@ -32,6 +32,28 @@ body {
     radial-gradient(ellipse at 50% 42%, rgba(255, 255, 255, 0.96) 0%, rgba(238, 243, 241, 0.92) 48%, rgba(201, 216, 218, 0.98) 100%);
 }
 
+.animal-gallery-mode {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: 16px;
+  z-index: 2;
+  display: grid;
+  gap: 5px;
+  color: #263d44;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.animal-gallery-mode select {
+  min-width: 150px;
+  padding: 9px 12px;
+  border: 1px solid rgba(38, 61, 68, 0.35);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  color: inherit;
+  font: inherit;
+}
+
 .animal-gallery-next {
   position: relative;
   display: block;
@@ -85,6 +107,16 @@ body {
 
 .animal-gallery-caption span {
   font-size: 0.95rem;
+}
+
+.animal-gallery-empty {
+  width: min(32rem, calc(100% - 48px));
+  padding: 24px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #263d44;
+  line-height: 1.5;
+  text-align: center;
 }
 
 .camera-layer {
@@ -382,6 +414,35 @@ body {
   text-align: center;
   transform: translate(-50%, -50%);
   pointer-events: none;
+}
+
+.permission-gate .location-not-found {
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  pointer-events: auto;
+}
+
+.location-not-found button {
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #e0a947;
+  color: #172126;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.location-not-found button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.location-not-found .permission-settings-hint {
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .available-flags {

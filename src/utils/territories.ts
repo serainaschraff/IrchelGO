@@ -29,7 +29,7 @@ export type AnimalAreaProperties = {
   [key: string]: unknown;
 };
 
-const irchelAnimalAssignments: Readonly<Record<string, readonly AnimalId[]>> = {
+const simpleAreaAnimalAssignments: Readonly<Record<string, readonly AnimalId[]>> = {
   park: ["ember-fox", "frost-fox", "bramble-hedgehog", "moonlit-hedgehog"],
   lake: ["river-fish", "sunlit-fish", "mallard-duck", "golden-duck"],
   "tram-path": ["emerald-lizard", "copper-lizard", "midnight-cat", "ginger-cat"],
@@ -44,6 +44,18 @@ const irchelAnimalAssignments: Readonly<Record<string, readonly AnimalId[]>> = {
   bar: ["canopy-monkey", "sunset-monkey", "edelweiss-cow", "midnight-cow"],
   hilltop: ["raven-crow", "silver-crow", "golden-eagle", "snowpeak-eagle"],
   building: ["mountain-dwarf", "crystal-dwarf", "field-mouse", "moon-mouse"],
+};
+
+const finalAreaAnimalAssignments: Readonly<Record<string, readonly AnimalId[]>> = {
+  park: ["final-hedgehog", "final-badger"],
+  lake: ["final-serpentine", "final-dragonfly"],
+  "tram-path": ["final-semi"],
+  mensa: ["final-rodent", "final-boar"],
+  geo: ["final-panda", "final-otter"],
+  goats: ["final-stag"],
+  bar: ["final-dormouse"],
+  hilltop: ["final-fox"],
+  building: ["final-bird"],
 };
 
 const cantonAnimalAssignments: Readonly<Record<string, readonly [AnimalId, AnimalId]>> = {
@@ -73,6 +85,33 @@ const cantonAnimalAssignments: Readonly<Record<string, readonly [AnimalId, Anima
   "CH-VD": ["golden-eagle", "snowpeak-eagle"],
   "CH-ZG": ["suncrest-lion", "embermane-lion"],
   "CH-ZH": ["ember-fox", "frost-fox"],
+};
+
+const finalCantonAnimalBySimpleAnimal: Readonly<Record<string, AnimalId>> = {
+  "rosewood-pig": "final-boar",
+  "meadow-pig": "final-boar",
+  "alpine-blue-butterfly": "final-dragonfly",
+  "golden-apollo-butterfly": "final-dragonfly",
+  "mountain-dwarf": "final-badger",
+  "crystal-dwarf": "final-badger",
+  "chestnut-bear": "final-panda",
+  "glacier-bear": "final-panda",
+  "golden-eagle": "final-bird",
+  "snowpeak-eagle": "final-bird",
+  "edelweiss-cow": "final-stag",
+  "midnight-cow": "final-stag",
+  "alpine-ibex": "final-stag",
+  "glacier-ibex": "final-stag",
+  "bramble-hedgehog": "final-hedgehog",
+  "moonlit-hedgehog": "final-hedgehog",
+  "suncrest-lion": "final-fox",
+  "embermane-lion": "final-fox",
+  "ember-fox": "final-fox",
+  "frost-fox": "final-fox",
+  "emerald-lizard": "final-serpentine",
+  "copper-lizard": "final-serpentine",
+  "moon-wolf": "final-fox",
+  "timber-wolf": "final-fox",
 };
 
 export function isTerritoryProperties(
@@ -113,7 +152,11 @@ export function isCantonTerritoryProperties(
 
 export function assignAreaAnimalsToTerritories(
   collection: GeoJSONAreaCollection<TerritoryProperties>,
+  simpleAnimals = false,
 ): GeoJSONAreaCollection<AnimalAreaProperties> {
+  const assignments = simpleAnimals
+    ? simpleAreaAnimalAssignments
+    : finalAreaAnimalAssignments;
   const features: GeoJSONAreaFeature<AnimalAreaProperties>[] = collection.features.map(
     (feature) => {
       const properties = feature.properties;
@@ -121,7 +164,7 @@ export function assignAreaAnimalsToTerritories(
         throw new Error("Cannot assign animals to a territory without properties.");
       }
 
-      const animals = irchelAnimalAssignments[properties.area];
+      const animals = assignments[properties.area];
       if (!animals) {
         throw new Error(`No animal assignment is configured for territory "${properties.area}".`);
       }
@@ -149,12 +192,14 @@ export function assignAreaAnimalsToTerritories(
 
 export function assignIrchelAnimalsToTerritories(
   collection: GeoJSONAreaCollection<TerritoryProperties>,
+  simpleAnimals = false,
 ): GeoJSONAreaCollection<AnimalAreaProperties> {
-  return assignAreaAnimalsToTerritories(collection);
+  return assignAreaAnimalsToTerritories(collection, simpleAnimals);
 }
 
 export function assignAnimalsToCantonTerritories(
   collection: GeoJSONAreaCollection<CantonTerritoryProperties>,
+  simpleAnimals = false,
 ): GeoJSONAreaCollection<AnimalAreaProperties> {
   const features: GeoJSONAreaFeature<AnimalAreaProperties>[] = collection.features.map(
     (feature) => {
@@ -163,12 +208,25 @@ export function assignAnimalsToCantonTerritories(
         throw new Error("Cannot assign animals to a territory without properties.");
       }
 
-      const animals = cantonAnimalAssignments[properties.cantonISO];
-      if (!animals) {
+      const simpleAnimalsForCanton = cantonAnimalAssignments[properties.cantonISO];
+      if (!simpleAnimalsForCanton) {
         throw new Error(
           `No animal assignment is configured for canton "${properties.cantonISO}".`,
         );
       }
+      const animals = simpleAnimals
+        ? simpleAnimalsForCanton
+        : [...new Set(
+            simpleAnimalsForCanton.map((animalId) => {
+              const finalAnimalId = finalCantonAnimalBySimpleAnimal[animalId];
+              if (!finalAnimalId) {
+                throw new Error(
+                  `No final animal mapping is configured for canton "${properties.cantonISO}".`,
+                );
+              }
+              return finalAnimalId;
+            }),
+          )];
 
       for (const animalId of animals) {
         if (!animalRegistry.some((animal) => animal.id === animalId)) {

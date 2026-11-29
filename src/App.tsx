@@ -26,6 +26,7 @@ import {
 } from "./utils/animals";
 import LocationNotFound from "./components/LocationNotFound";
 import { summarizeDebugEvents } from "./utils/debugLog";
+import { requestCameraAccess } from "./utils/camera";
 import {
   getARStartMode,
   getAnimalAreaMapFile,
@@ -58,6 +59,7 @@ const {
   buliMap: buliMapEnabled,
   outside: outsideModeEnabled,
   animalGallery: animalGalleryEnabled,
+  simpleAnimals: simpleAnimalsEnabled,
 } = getAppFlags(window.location.search);
 const moveOnDistanceMeters = outsideModeEnabled
   ? 25
@@ -132,6 +134,11 @@ export default function App() {
     const [animalPlacementStatus, setAnimalPlacementStatus] = useState<string | null>(null);
     const [locationStatus, setLocationStatus] = useState("Loading animal areas...");
     const [locationPermissionDenied, setLocationPermissionDenied] = useState(false);
+    const [cameraPermissionDenied, setCameraPermissionDenied] = useState(false);
+    const [locationRetrying, setLocationRetrying] = useState(false);
+    const [cameraRetrying, setCameraRetrying] = useState(false);
+    const [permissionRetryStatus, setPermissionRetryStatus] = useState<string | null>(null);
+    const [locationRetryCount, setLocationRetryCount] = useState(0);
     const [troubleshootingOpen, setTroubleshootingOpen] = useState(false);
     const [availableFlagsOpen, setAvailableFlagsOpen] = useState(false);
     const [debugEvents, setDebugEvents] = useState<string[]>([]);
@@ -243,6 +250,31 @@ export default function App() {
     }, []);
 
     useEffect(() => {
+      if (animalGalleryEnabled || !navigator.permissions?.query) return;
+
+      const queryPermission = (name: PermissionName) =>
+        navigator.permissions.query({ name }).catch((error: unknown) => {
+          console.debug(`${name} permission state cannot be queried:`, error);
+          return null;
+        });
+
+      void Promise.all([
+        queryPermission("geolocation"),
+        queryPermission("camera" as PermissionName),
+      ]).then(([locationPermission, cameraPermission]) => {
+        if (locationPermission?.state === "denied") {
+          setLocationPermissionDenied(true);
+          setLocationStatus("Location permission is blocked in browser settings.");
+        }
+        if (cameraPermission?.state === "denied") {
+          setCameraPermissionDenied(true);
+        }
+      }).catch((error: unknown) => {
+        console.debug("Permission states cannot be queried:", error);
+      });
+    }, []);
+
+    useEffect(() => {
         if (animalGalleryEnabled) return;
         const controller = new AbortController();
         let watchId: number | undefined;
@@ -271,12 +303,18 @@ export default function App() {
               if (!isGeoJSONAreaCollection(rawData, isCantonTerritoryProperties)) {
                 throw new Error("Swiss animal area data is not a valid GeoJSON FeatureCollection.");
               }
-              data = assignAnimalsToCantonTerritories(rawData);
+              data = assignAnimalsToCantonTerritories(
+                rawData,
+                simpleAnimalsEnabled,
+              );
             } else {
               if (!isGeoJSONAreaCollection(rawData, isAreaNameTerritoryProperties)) {
                 throw new Error("Area-based territory data is not a valid GeoJSON FeatureCollection.");
               }
-              data = assignAreaAnimalsToTerritories(rawData);
+              data = assignAreaAnimalsToTerritories(
+                rawData,
+                simpleAnimalsEnabled,
+              );
             }
 
             if (controller.signal.aborted) return;
@@ -288,6 +326,8 @@ export default function App() {
                 const feature = findGeoJSONFeatureAtLocation(data, coords);
                 latestPlayerPosition.current = coords;
                 setLocationPermissionDenied(false);
+                setLocationRetrying(false);
+                setPermissionRetryStatus(null);
 
                 if (!feature?.properties) {
                   if (debugEnabled && lastGpsDebugAreaRef.current !== "outside") {
@@ -342,6 +382,10 @@ export default function App() {
                 console.error("Could not get player location:", error);
                 if (error.code === 1) {
                   setLocationPermissionDenied(true);
+                  setLocationRetrying(false);
+                  setPermissionRetryStatus(
+                    "Location remains blocked. Check this site's browser permission settings and retry.",
+                  );
                   recordDebugEvent("GPS: location permission was denied.");
                   currentAreaIdRef.current = null;
                   animalPoolRef.current = [];
@@ -350,10 +394,13 @@ export default function App() {
                   clearSelectedAnimal();
                   setLocationStatus("Location permission was denied. Allow location access and reload.");
                 } else if (error.code === 2) {
+                  setLocationRetrying(false);
                   setLocationStatus("The device cannot determine a location right now. Check device location services.");
                 } else if (error.code === 3) {
+                  setLocationRetrying(false);
                   setLocationStatus("Still waiting for a GPS fix. Keep the app open; Android may need more time or a clearer view of the sky.");
                 } else {
+                  setLocationRetrying(false);
                   setLocationStatus(`Could not get player location: ${error.message}`);
                 }
               },
@@ -381,7 +428,32 @@ export default function App() {
             getGeolocation().clearWatch(watchId);
           }
         };
-    }, [recordDebugEvent]);
+    }, [locationRetryCount, recordDebugEvent]);
+
+    function retryLocationAccess() {
+      setLocationRetrying(true);
+      setPermissionRetryStatus("Requesting location access...");
+      setLocationRetryCount((count) => count + 1);
+    }
+
+    async function retryCameraAccess() {
+      setCameraRetrying(true);
+      setPermissionRetryStatus("Requesting camera access...");
+      try {
+        await requestCameraAccess();
+        setCameraPermissionDenied(false);
+        setXrError(null);
+        setPermissionRetryStatus("Camera access is available. You can start the experience.");
+      } catch (error) {
+        console.error("Could not request camera access again:", error);
+        setCameraPermissionDenied(true);
+        setPermissionRetryStatus(
+          `Camera access is still unavailable: ${String(error)}`,
+        );
+      } finally {
+        setCameraRetrying(false);
+      }
+    }
 
     async function startARSession() {
       recordDebugEvent("WebXR: start requested.");
@@ -421,6 +493,15 @@ export default function App() {
         recordDebugEvent(`WebXR: startup failed: ${String(error)}`);
         isArActiveRef.current = false;
         console.error("Failed to start AR session:", error);
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "name" in error &&
+          error.name === "NotAllowedError"
+        ) {
+          setCameraPermissionDenied(true);
+          setPermissionRetryStatus("Camera or AR permission was denied.");
+        }
         setXrError(
           `Could not start WebXR AR: ${String(error)}. You can try 8th Wall AR.`,
         );
@@ -460,6 +541,10 @@ export default function App() {
           },
           onRuntimeError: (message) => {
             recordDebugEvent(`8th Wall: runtime error: ${message}`);
+            if (message.toLowerCase().includes("could not access the camera")) {
+              setCameraPermissionDenied(true);
+              setPermissionRetryStatus("Camera permission was denied or blocked.");
+            }
             setXrError(message);
             stopEightWall();
             finishARSession();
@@ -577,6 +662,25 @@ export default function App() {
 
   if (animalGalleryEnabled) {
     return <AnimalGallery />;
+  }
+
+  if (
+    experienceMode === "idle" &&
+    (locationPermissionDenied || cameraPermissionDenied)
+  ) {
+    return (
+      <div className="app-shell permission-gate">
+        <LocationNotFound
+          locationDenied={locationPermissionDenied}
+          cameraDenied={cameraPermissionDenied}
+          locationRetrying={locationRetrying}
+          cameraRetrying={cameraRetrying}
+          status={permissionRetryStatus}
+          onRetryLocation={retryLocationAccess}
+          onRetryCamera={retryCameraAccess}
+        />
+      </div>
+    );
   }
 
   return (
@@ -773,7 +877,7 @@ export default function App() {
               <li><code>?ch=1</code> — use the Swiss canton map instead of the Irchel map.</li>
               <li><code>?buli=1</code> — use the Bülach territory map instead of the Irchel map.</li>
               <li><code>?outside=1</code> — use a 25 m move-on distance.</li>
-              <li><code>?animal=1</code> — browse and spin through the animal variants without AR or location access.</li>
+              <li><code>?animal=1</code> — browse and spin through the animals without AR or location access; choose Simple for procedural animals or Final for registered GLB files.</li>
               <li>Flags can be combined, for example <code>?debug=1&amp;game=1</code>.</li>
             </ul>
           ) : null}

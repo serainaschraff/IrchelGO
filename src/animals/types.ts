@@ -11,6 +11,7 @@ export type AnimalModelProps = {
 export type AnimalDefinition = {
   id: AnimalId;
   name: string;
-  WebXRModel: ComponentType<AnimalModelProps>;
-  createWorldModel: () => Group;
+  WebXRModel?: ComponentType<AnimalModelProps>;
+  createWorldModel?: () => Group;
+  glbFile?: string;
 };

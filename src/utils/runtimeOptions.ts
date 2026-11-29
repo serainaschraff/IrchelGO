@@ -8,6 +8,7 @@ export type AppFlags = {
   buliMap: boolean;
   outside: boolean;
   animalGallery: boolean;
+  simpleAnimals: boolean;
 };
 
 export function getAppFlags(search: string): AppFlags {
@@ -21,6 +22,7 @@ export function getAppFlags(search: string): AppFlags {
     buliMap,
     outside: parameters.get("outside") === "1",
     animalGallery: parameters.get("animal") === "1",
+    simpleAnimals: parameters.get("simple") === "1",
   };
 }
 

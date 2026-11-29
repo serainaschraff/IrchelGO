@@ -85,8 +85,19 @@ describe("assignAreaAnimalsToTerritories", () => {
     expect(assigned.features[0]?.properties).toMatchObject({
       areaId: "park-4",
       areaName: "park",
-      animals: ["ember-fox", "frost-fox", "bramble-hedgehog", "moonlit-hedgehog"],
+      animals: ["final-hedgehog", "final-badger"],
     });
+  });
+
+  it("uses procedural area assignments only when simple mode is enabled", () => {
+    const assigned = assignAreaAnimalsToTerritories(irchelSource, true);
+
+    expect(assigned.features[0]?.properties?.animals).toEqual([
+      "ember-fox",
+      "frost-fox",
+      "bramble-hedgehog",
+      "moonlit-hedgehog",
+    ]);
   });
 });
 
@@ -101,23 +112,21 @@ describe("assignIrchelAnimalsToTerritories", () => {
 
     const assigned = assignIrchelAnimalsToTerritories(rawMap);
     const expected: Record<string, string[]> = {
-      park: ["ember-fox", "frost-fox", "bramble-hedgehog", "moonlit-hedgehog"],
-      lake: ["river-fish", "sunlit-fish", "mallard-duck", "golden-duck"],
-      "tram-path": ["emerald-lizard", "copper-lizard", "midnight-cat", "ginger-cat"],
-      mensa: ["suncrest-lion", "embermane-lion", "chestnut-bear", "glacier-bear"],
-      geo: [
-        "alpine-blue-butterfly",
-        "golden-apollo-butterfly",
-        "amethyst-crystal",
-        "rose-quartz-crystal",
-      ],
-      goats: ["alpine-ibex", "glacier-ibex", "river-mink", "shadow-mink"],
-      bar: ["canopy-monkey", "sunset-monkey", "edelweiss-cow", "midnight-cow"],
-      hilltop: ["raven-crow", "silver-crow", "golden-eagle", "snowpeak-eagle"],
-      building: ["mountain-dwarf", "crystal-dwarf", "field-mouse", "moon-mouse"],
+      park: ["final-hedgehog", "final-badger"],
+      lake: ["final-serpentine", "final-dragonfly"],
+      "tram-path": ["final-semi"],
+      mensa: ["final-rodent", "final-boar"],
+      geo: ["final-panda", "final-otter"],
+      goats: ["final-stag"],
+      bar: ["final-dormouse"],
+      hilltop: ["final-fox"],
+      building: ["final-bird"],
     };
 
     expect(assigned.features).toHaveLength(13);
+    expect(assigned.features.flatMap((feature) => feature.properties?.animals ?? []).every(
+      (animalId) => animalId.startsWith("final-"),
+    )).toBe(true);
     expect(rawMap.features.every((feature) => !("animals" in (feature.properties ?? {})))).toBe(
       true,
     );
@@ -125,6 +134,24 @@ describe("assignIrchelAnimalsToTerritories", () => {
       const area = feature.properties?.area;
       expect(feature.properties?.animals).toEqual(expected[area ?? ""]);
     }
+  });
+
+  it("uses the documented procedural roster only when simple mode is enabled", () => {
+    const rawMap: unknown = JSON.parse(
+      readFileSync(new URL("../../public/data/irchel.geojson", import.meta.url), "utf8"),
+    );
+    if (!isGeoJSONAreaCollection(rawMap, isTerritoryProperties)) {
+      throw new Error("Irchel map does not match the territory GeoJSON schema.");
+    }
+
+    const assigned = assignIrchelAnimalsToTerritories(rawMap, true);
+    expect(assigned.features.find((feature) => feature.properties?.area === "park")
+      ?.properties?.animals).toEqual([
+      "ember-fox",
+      "frost-fox",
+      "bramble-hedgehog",
+      "moonlit-hedgehog",
+    ]);
   });
 
   it("preserves source feature properties and creates territory labels", () => {
@@ -135,7 +162,7 @@ describe("assignIrchelAnimalsToTerritories", () => {
       area: "park",
       areaId: "park-4",
       areaName: "park",
-      animals: ["ember-fox", "frost-fox", "bramble-hedgehog", "moonlit-hedgehog"],
+      animals: ["final-hedgehog", "final-badger"],
     });
     expect(irchelSource.features[0]?.properties).toEqual({ fid: 4, area: "park" });
   });
@@ -165,7 +192,7 @@ describe("assignAnimalsToCantonTerritories", () => {
       throw new Error("Canton map does not match the territory GeoJSON schema.");
     }
 
-    const assigned = assignAnimalsToCantonTerritories(rawMap);
+    const assigned = assignAnimalsToCantonTerritories(rawMap, true);
     const expected: Record<string, string[]> = {
       "CH-AG": ["rosewood-pig", "meadow-pig"],
       "CH-AR": ["alpine-blue-butterfly", "golden-apollo-butterfly"],
@@ -202,9 +229,24 @@ describe("assignAnimalsToCantonTerritories", () => {
     for (const feature of assigned.features) {
       const cantonISO = feature.properties?.cantonISO;
       const animals = feature.properties?.animals;
-      expect(animals).toHaveLength(2);
       expect(animals).toEqual(expected[cantonISO ?? ""]);
       expect(animals?.every((id) => animalRegistry.some((animal) => animal.id === id))).toBe(true);
+    }
+  });
+
+  it("uses final models for canton gameplay unless simple mode is enabled", () => {
+    const rawMap: unknown = JSON.parse(
+      readFileSync(new URL("../../public/data/animal-areas.geojson", import.meta.url), "utf8"),
+    );
+    if (!isGeoJSONAreaCollection(rawMap, isCantonTerritoryProperties)) {
+      throw new Error("Canton map does not match the territory GeoJSON schema.");
+    }
+    const assigned = assignAnimalsToCantonTerritories(rawMap);
+
+    expect(assigned.features).toHaveLength(26);
+    for (const feature of assigned.features) {
+      expect(feature.properties?.animals?.length).toBeGreaterThan(0);
+      expect(feature.properties?.animals?.every((id) => id.startsWith("final-"))).toBe(true);
     }
   });
 
@@ -216,7 +258,7 @@ describe("assignAnimalsToCantonTerritories", () => {
       areaId: "canton-zh",
       areaName: "Canton Zürich",
       cantonISO: "CH-ZH",
-      animals: ["ember-fox", "frost-fox"],
+      animals: ["final-fox"],
     });
     expect(cantonSource.features[0]?.properties).not.toHaveProperty("animals");
   });
