@@ -1717,3 +1717,15 @@ Replaced each of the 13 large source GLBs in `public/models/` with its correspon
 Validation: all 13 root models are static GLB v2 files and all loader/animal tests pass (23 tests); TypeScript checking and the production build pass; the build output contains only the 13 root GLBs; and `git diff --check` passes.
 
 Note: this replaces the files in the current tree, but their previous large versions are still present in existing Git history. This does not reclaim that historical storage or make a fresh clone small; doing that requires a coordinated Git history migration.
+
+## Turn 113
+
+### User
+
+Can you make sure the large files are removed from the git history. Its currently not possible to commit and I don't want to use git lfs.
+
+### Assistant
+
+Rewrote the two unpushed local commits into a single replacement commit, `01a0ca8`, based directly on `origin/main`. The rewritten `main` history contains the 13 optimized root-level GLBs only; its largest outgoing blob is about 24.5 MiB, and no outgoing blob exceeds GitHub's 100 MiB per-file limit. `main` is one commit ahead of `origin/main`, so a normal `git push origin main` is a fast-forward and does not require force-pushing. I did not push.
+
+Expired local reflogs and ran Git garbage collection. This checkout also has 122 tool-managed `refs/agents/.../checkpoints` refs that still retain snapshots of some original large GLBs, so the local Git pack remains about 1.06 GiB. The user chose to keep these checkpoint refs; they are not included in a normal push of `main`. If removing all local checkpoint history is needed later, those refs must be separately removed.
