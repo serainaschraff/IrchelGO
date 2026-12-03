@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   findGeoJSONFeatureAtLocation,
@@ -71,12 +72,18 @@ function WebXRDomOverlay({
   game,
   animalPlacementStatus,
   debugEvents,
+  troubleshootingOpen,
+  onToggleTroubleshooting,
+  troubleshootingPanel,
 }: {
   debug: boolean;
   locationPermissionDenied: boolean;
   game: boolean;
   animalPlacementStatus: string | null;
   debugEvents: string[];
+  troubleshootingOpen: boolean;
+  onToggleTroubleshooting: () => void;
+  troubleshootingPanel: ReactNode;
 }) {
   const planes = useXR((state) => state.detectedPlanes);
   const horizontalPlaneCount = planes.filter(
@@ -94,11 +101,21 @@ function WebXRDomOverlay({
     .find((event) => event.includes("WebXR hit-test:"));
   const hitTestSummary = latestHitTest?.replace(/^\[[^\]]+\]\s*/, "");
 
-  if (!debug && !locationPermissionDenied) return null;
-
   return (
     <XRDomOverlay>
       <div className="xr-dom-overlay">
+        <div className="xr-help-controls">
+          <button
+            className="troubleshooting-toggle"
+            type="button"
+            aria-expanded={troubleshootingOpen}
+            aria-controls="troubleshooting-panel"
+            onClick={onToggleTroubleshooting}
+          >
+            {troubleshootingOpen ? "Close Help" : "Help"}
+          </button>
+          {troubleshootingPanel}
+        </div>
         {locationPermissionDenied && !game ? <LocationNotFound /> : null}
         {debug ? (
           <section className="xr-live-debug" aria-label="Live WebXR diagnostics">
@@ -636,6 +653,72 @@ export default function App() {
     const currentAnimalName = experienceMode !== "idle" && currentAnimalId
       ? getAnimalDefinition(currentAnimalId).name
       : null;
+    const troubleshootingPanel = troubleshootingOpen ? (
+      <section
+        id="troubleshooting-panel"
+        className="troubleshooting-panel"
+        aria-label="Troubleshooting information"
+      >
+        <h2>Need help?</h2>
+        <h3>What is happening</h3>
+        <p>{currentTask}</p>
+        <h3>Location</h3>
+        <p>{locationStatus}</p>
+        {currentAnimalName ? (
+          <>
+            <h3>Current encounter</h3>
+            <p>{currentAnimalName}</p>
+          </>
+        ) : null}
+        <h3>Previous encounters</h3>
+        {previousEncounters.length > 0 ? (
+          <ul>
+            {[...previousEncounters].reverse().map((animalId, index) => (
+              <li key={`${animalId}-${index}`}>
+                {getAnimalDefinition(animalId).name}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No previous encounters yet.</p>
+        )}
+        {xrError ? (
+          <>
+            <h3>AR issue</h3>
+            <p role="status">{xrError}</p>
+          </>
+        ) : null}
+        <h3>How the experience works</h3>
+        <ul>
+          <li>AR starts only after you tap Start Game.</li>
+          <li>The app tries WebXR first and can offer 8th Wall as a fallback.</li>
+          <li>
+            Entering an animal territory starts a random animal encounter. Walking
+            at least {moveOnDistanceMeters} m starts another.
+          </li>
+          <li>
+            After {Math.round(
+              (encounterRules.cameraTurnThresholdRadians * 180) / Math.PI,
+            )}° camera turn and a{" "}
+            {encounterRules.cameraTurnCooldownMs / 1000}-second cooldown,
+            there is a{" "}
+            {Math.round(encounterRules.cameraTurnChance * 100)}% chance of
+            another encounter.
+          </li>
+          <li>Allow camera and location access when prompted. Keep the camera aimed at a well-lit, textured surface while tracking starts.</li>
+        </ul>
+        <h3>8th Wall license</h3>
+        <p>
+          <a
+            href={`${import.meta.env.BASE_URL}xr-runtime/LICENSE`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            8th Wall XR Engine by Niantic Spatial — license and warranty disclaimer
+          </a>
+        </p>
+      </section>
+    ) : null;
 
     /*
      * Screen-space camera fallback, intentionally disabled while WebXR and
@@ -714,6 +797,11 @@ export default function App() {
               game={gameEnabled}
               animalPlacementStatus={animalPlacementStatus}
               debugEvents={debugEvents}
+              troubleshootingOpen={troubleshootingOpen}
+              onToggleTroubleshooting={() =>
+                setTroubleshootingOpen((open) => !open)
+              }
+              troubleshootingPanel={troubleshootingPanel}
             />
             {selectedAnimalId && (
               <AnimalEncounter
@@ -780,73 +868,20 @@ export default function App() {
           </button>
         ) : null}
       </div>
-      <div className="troubleshooting">
-        <button
-          className="troubleshooting-toggle"
-          type="button"
-          aria-expanded={troubleshootingOpen}
-          aria-controls="troubleshooting-panel"
-          onClick={() => setTroubleshootingOpen((open) => !open)}
-        >
-          {troubleshootingOpen ? "Close Help" : "Help"}
-        </button>
-        {troubleshootingOpen ? (
-          <section
-            id="troubleshooting-panel"
-            className="troubleshooting-panel"
-            aria-label="Troubleshooting information"
+      {experienceMode !== "webxr" ? (
+        <div className="troubleshooting">
+          <button
+            className="troubleshooting-toggle"
+            type="button"
+            aria-expanded={troubleshootingOpen}
+            aria-controls="troubleshooting-panel"
+            onClick={() => setTroubleshootingOpen((open) => !open)}
           >
-            <h2>Need help?</h2>
-            <h3>What is happening</h3>
-            <p>{currentTask}</p>
-            <h3>Location</h3>
-            <p>{locationStatus}</p>
-            {currentAnimalName ? (
-              <>
-                <h3>Current encounter</h3>
-                <p>{currentAnimalName}</p>
-              </>
-            ) : null}
-            <h3>Previous encounters</h3>
-            {previousEncounters.length > 0 ? (
-              <ul>
-                {[...previousEncounters].reverse().map((animalId, index) => (
-                  <li key={`${animalId}-${index}`}>
-                    {getAnimalDefinition(animalId).name}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>No previous encounters yet.</p>
-            )}
-            {xrError ? (
-              <>
-                <h3>AR issue</h3>
-                <p role="status">{xrError}</p>
-              </>
-            ) : null}
-            <h3>How the experience works</h3>
-            <ul>
-              <li>AR starts only after you tap Start Game.</li>
-              <li>The app tries WebXR first and can offer 8th Wall as a fallback.</li>
-              <li>
-                Entering an animal territory starts a random animal encounter. Walking
-                at least {moveOnDistanceMeters} m starts another.
-              </li>
-              <li>
-                After a {Math.round(
-                  (encounterRules.cameraTurnThresholdRadians * 180) / Math.PI,
-                )}° camera turn and a{" "}
-                {encounterRules.cameraTurnCooldownMs / 1000}-second cooldown,
-                there is a{" "}
-                {Math.round(encounterRules.cameraTurnChance * 100)}% chance of
-                another encounter.
-              </li>
-              <li>Allow camera and location access when prompted. Keep the camera aimed at a well-lit, textured surface while tracking starts.</li>
-            </ul>
-          </section>
-        ) : null}
-      </div>
+            {troubleshootingOpen ? "Close Help" : "Help"}
+          </button>
+          {troubleshootingPanel}
+        </div>
+      ) : null}
       {debugEnabled ? (
         <p
           role="status"
@@ -938,21 +973,6 @@ export default function App() {
               <span style={{ color: "#ff00ff" }}>●</span> other hit
             </div>
           ) : null}
-          <a
-            href={`${import.meta.env.BASE_URL}xr-runtime/LICENSE`}
-            target="_blank"
-            rel="noreferrer"
-            style={{
-              position: "absolute",
-              bottom: "12px",
-              right: "12px",
-              zIndex: 2,
-              color: "white",
-              fontSize: "12px",
-            }}
-          >
-            8th Wall XR Engine by Niantic Spatial - license and warranty disclaimer
-          </a>
         </>
       ) : null}
       <h1

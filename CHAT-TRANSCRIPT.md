@@ -1753,3 +1753,16 @@ why are only 3 of the 13 .glb files changed?
 The three Git entries were not the 13 runtime models. They were leftover generated build copies at `dist/models/Bird.glb`, `dist/models/Dormouse.glb`, and `dist/models/Panda.glb`. The production build had copied all 13 models into `dist/models`; an earlier cleanup restored tracked build files but Windows kept these three untracked files locked, so they remained visible in Source Control.
 
 I removed those three generated build artifacts. The 13 runtime models in `public/models/` are already included in the previous commit and were not changed by the WebXR lighting fix.
+
+## Turn 116
+
+### User
+
+1. move the licence information from the button of the page to the help overlay
+2. is it possible to add the help button also to the webXR version?
+
+### Assistant
+
+Moved the 8th Wall license and warranty-disclaimer link into the Help panel and removed its separate page-bottom link. Added a Help button and the same panel to the WebXR DOM overlay; the ordinary page Help control is hidden while WebXR is active. The immersive control is positioned within the safe-area inset and remains scrollable and interactive.
+
+Validation: `npm.cmd run build`, `npm.cmd test` (54 tests), and `git diff --check` passed. A physical-device WebXR session is still needed to verify the immersive DOM overlay in-browser.

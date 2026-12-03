@@ -374,6 +374,33 @@ body {
   pointer-events: none;
 }
 
+.xr-help-controls {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.xr-help-controls .troubleshooting-panel {
+  position: static;
+  width: min(22rem, calc(100vw - 24px));
+  max-height: min(70vh, 34rem);
+}
+
+.troubleshooting-panel a {
+  color: #f2c877;
+  overflow-wrap: anywhere;
+}
+
+.troubleshooting-panel a:focus-visible {
+  outline: 2px solid #f2c877;
+  outline-offset: 3px;
+}
+
 .xr-live-debug {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
