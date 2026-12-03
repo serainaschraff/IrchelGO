@@ -1729,3 +1729,27 @@ Can you make sure the large files are removed from the git history. Its currentl
 Rewrote the two unpushed local commits into a single replacement commit, `01a0ca8`, based directly on `origin/main`. The rewritten `main` history contains the 13 optimized root-level GLBs only; its largest outgoing blob is about 24.5 MiB, and no outgoing blob exceeds GitHub's 100 MiB per-file limit. `main` is one commit ahead of `origin/main`, so a normal `git push origin main` is a fast-forward and does not require force-pushing. I did not push.
 
 Expired local reflogs and ran Git garbage collection. This checkout also has 122 tool-managed `refs/agents/.../checkpoints` refs that still retain snapshots of some original large GLBs, so the local Git pack remains about 1.06 GiB. The user chose to keep these checkpoint refs; they are not included in a normal push of `main`. If removing all local checkpoint history is needed later, those refs must be separately removed.
+
+## Turn 114
+
+### User
+
+there is an issue: when using the webXR version, the animals are just black silhuets. how can this be improved?
+
+### Assistant
+
+The likely cause was that the WebXR Canvas had no scene lights, while the optimized GLBs use physically based materials that need lighting. The gallery and 8th Wall paths already provide ambient and directional lights, but the main WebXR scene did not.
+
+Added matching ambient and directional lighting to the WebXR scene in `src/App.tsx`, and documented the requirement in `DEVELOPER-NOTES.md`. Validation: the production build passed (with the existing large-chunk advisory), the focused animal/GLB tests passed (23 tests), and `git diff --check` passed. A physical-device WebXR check is still needed to confirm the appearance under real AR lighting.
+
+## Turn 115
+
+### User
+
+why are only 3 of the 13 .glb files changed?
+
+### Assistant
+
+The three Git entries were not the 13 runtime models. They were leftover generated build copies at `dist/models/Bird.glb`, `dist/models/Dormouse.glb`, and `dist/models/Panda.glb`. The production build had copied all 13 models into `dist/models`; an earlier cleanup restored tracked build files but Windows kept these three untracked files locked, so they remained visible in Source Control.
+
+I removed those three generated build artifacts. The 13 runtime models in `public/models/` are already included in the previous commit and were not changed by the WebXR lighting fix.

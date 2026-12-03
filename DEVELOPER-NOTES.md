@@ -18,6 +18,8 @@ IrchelGO is a Vite + React + TypeScript mobile AR experience for the University 
 
 `src/App.tsx` creates one module-level XR store with plane detection and hit testing enabled. `enterAR()` must remain behind an explicit user gesture; automatic session offer is disabled.
 
+The WebXR scene provides ambient and directional lights for the final GLB models' PBR materials. Keep scene lighting enabled when changing the Canvas/XR setup; without lights, standard glTF materials render nearly black.
+
 The 8th Wall runtime comes from `@8thwall/engine-binary`. The Vite plugin in `vite.config.ts` serves it during development and emits the runtime files into `dist/xr-runtime/` for production. Keep the runtime lazy-loaded rather than bundling its large binaries with the main app. Preserve the distributed `LICENSE` file and visible attribution in 8th Wall mode.
 
 Changes to camera, tracking, plane detection, or placement should be validated on physical devices. A successful build cannot verify permissions, world tracking, or real surface detection.

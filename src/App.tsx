@@ -705,6 +705,8 @@ export default function App() {
           }}
         >
           <XR store={xrStore}>
+            <ambientLight intensity={2} />
+            <directionalLight position={[3, 5, 4]} intensity={2.5} />
             <RedWalls debug={debugEnabled} />
             <WebXRDomOverlay
               debug={debugEnabled}
