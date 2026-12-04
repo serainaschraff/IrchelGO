@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useXRHitTest } from "@react-three/xr";
+import { useXR, useXRHitTest } from "@react-three/xr";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import GLBAnimalModel from "./GLBAnimalModel";
+import {
+  getDetectedSurfacePlacementTarget,
+  getSampledSurfacePlacementTarget,
+} from "../utils/surfacePlacement";
 import {
   getAnimalDefinition,
   shouldStartEncounterAfterCameraPan,
@@ -31,6 +35,44 @@ const surfaceUp = new Vector3();
 const viewerPosition = new Vector3();
 const hitScale = new Vector3();
 const cameraDirection = new Vector3();
+const planeLocalHit = new Vector3();
+const planeLocalViewer = new Vector3();
+const planeWorldTarget = new Vector3();
+
+type DetectedHorizontalSurface = {
+  matrix: Matrix4;
+  inverseMatrix: Matrix4;
+  polygon: Array<{ x: number; y: number }>;
+};
+
+function getDetectedPlaneTarget(
+  hitPosition: Vector3,
+  viewerPosition: Vector3,
+  surfaces: readonly DetectedHorizontalSurface[],
+) {
+  for (const surface of surfaces) {
+    planeLocalHit.copy(hitPosition).applyMatrix4(surface.inverseMatrix);
+    if (Math.abs(planeLocalHit.z) > 0.1) continue;
+
+    planeLocalViewer.copy(viewerPosition).applyMatrix4(surface.inverseMatrix);
+    const target = getDetectedSurfacePlacementTarget(
+      { x: planeLocalViewer.x, y: planeLocalViewer.y },
+      { x: planeLocalHit.x, y: planeLocalHit.y },
+      surface.polygon,
+    );
+    if (!target) continue;
+
+    planeWorldTarget
+      .set(target.position.x, target.position.y, 0)
+      .applyMatrix4(surface.matrix);
+    return {
+      position: planeWorldTarget.clone(),
+      distance: target.distance,
+      reachedPreferredDistance: target.reachedPreferredDistance,
+    };
+  }
+  return null;
+}
 
 export default function AnimalEncounter({
   animalId,
@@ -42,6 +84,8 @@ export default function AnimalEncounter({
   onPlaced,
 }: AnimalEncounterProps) {
   const camera = useThree((state) => state.camera);
+  const detectedPlanes = useXR((state) => state.detectedPlanes);
+  const originReferenceSpace = useXR((state) => state.originReferenceSpace);
   const [placement, setPlacement] = useState<AnimalPlacement | null>(null);
   const hasPlacement = useRef(false);
   const hasReportedPlaneUse = useRef(false);
@@ -50,6 +94,27 @@ export default function AnimalEncounter({
   const encounterDirection = useRef<Vector3 | null>(null);
   const cameraPanState = useRef({ latched: false, lastAttemptAt: 0 });
   const lastDebugAt = useRef(0);
+  const detectedSurfaces = useRef<DetectedHorizontalSurface[]>([]);
+
+  useFrame((_state, _delta, frame) => {
+    if (!frame || !originReferenceSpace) {
+      detectedSurfaces.current = [];
+      return;
+    }
+
+    detectedSurfaces.current = detectedPlanes.flatMap((plane) => {
+      if (plane.orientation !== "horizontal") return [];
+      const pose = frame.getPose(plane.planeSpace, originReferenceSpace);
+      if (!pose) return [];
+
+      const matrix = new Matrix4().fromArray(pose.transform.matrix);
+      return [{
+        matrix,
+        inverseMatrix: matrix.clone().invert(),
+        polygon: plane.polygon.map(({ x, y }) => ({ x, y })),
+      }];
+    });
+  });
 
   function getCameraDirection() {
     camera.getWorldDirection(cameraDirection);
@@ -96,6 +161,7 @@ export default function AnimalEncounter({
       let usablePoseCount = 0;
       let horizontalCandidateCount = 0;
       let placementCandidate: AnimalPlacement | null = null;
+      let placementStatus = "Animal placed on a detected horizontal surface.";
       const candidates: string[] = [];
 
       for (const result of results) {
@@ -118,11 +184,38 @@ export default function AnimalEncounter({
           );
         }
         if (horizontal && placementCandidate === null) {
+          const detectedTarget = getDetectedPlaneTarget(
+            hitPosition,
+            viewerPosition,
+            detectedSurfaces.current,
+          );
+          const fallbackTarget = detectedTarget
+            ? null
+            : getSampledSurfacePlacementTarget(
+                viewerPosition,
+                hitPosition,
+                [hitPosition],
+              );
+          const position = detectedTarget?.position ??
+            new Vector3(
+              fallbackTarget?.position.x ?? hitPosition.x,
+              fallbackTarget?.position.y ?? hitPosition.y,
+              fallbackTarget?.position.z ?? hitPosition.z,
+            );
+          const reachedPreferredDistance =
+            detectedTarget?.reachedPreferredDistance ??
+            fallbackTarget?.reachedPreferredDistance ??
+            false;
+          placementStatus = reachedPreferredDistance
+            ? "Animal placed 5 m away on the detected surface."
+            : detectedTarget
+              ? `Animal placed at the furthest point of the detected surface (${detectedTarget.distance.toFixed(1)} m; under 5 m).`
+              : `Animal placed at the furthest available surface hit (${(fallbackTarget?.distance ?? distance).toFixed(1)} m).`;
           placementCandidate = {
-            position: [hitPosition.x, hitPosition.y + 0.005, hitPosition.z],
+            position: [position.x, position.y + 0.005, position.z],
             yaw: Math.atan2(
-              viewerPosition.x - hitPosition.x,
-              viewerPosition.z - hitPosition.z,
+              viewerPosition.x - position.x,
+              viewerPosition.z - position.z,
             ),
           };
         }
@@ -141,7 +234,7 @@ export default function AnimalEncounter({
         encounterDirection.current = getCameraDirection();
         cameraPanState.current.lastAttemptAt = performance.now();
         setPlacement(placementCandidate);
-        updateStatus("Animal placed on a detected horizontal surface.");
+        updateStatus(placementStatus);
       } else {
         updateStatus(
           usablePoseCount > 0

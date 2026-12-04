@@ -55,7 +55,7 @@ Animal definitions and their shared procedural species models are in [`src/anima
 
 ## AR placement and troubleshooting
 
-In WebXR mode, the app uses a viewer-based plane hit test. It places the animal at the first returned hit whose surface is sufficiently horizontal. The app does not set a maximum placement distance or define a play-area perimeter. The XR device/runtime can still limit hit-test results to surfaces it can track, and a headset's own guardian or boundary may restrict the usable tracking area.
+Encounters target a point 5 m horizontally from the user's ground projection, in the direction of the surface hit. WebXR uses the detected plane polygon to place at 5 m when that point is on the surface; otherwise it uses the furthest point along that direction within the same polygon. If plane bounds are unavailable, it uses the 5 m target only when the hit itself supports that distance, otherwise retaining the valid hit. 8th Wall samples hit points on the same horizontal surface and uses the furthest supported sample to determine whether 5 m is reachable; this edge estimate is approximate, and estimated planes use their supporting feature points. Device tracking and a headset's guardian or boundary may further restrict usable surfaces.
 
 For devices without a usable WebXR path, the app can use the separate 8th Wall tracking pipeline. Keep its camera pipeline separate from WebXR.
 

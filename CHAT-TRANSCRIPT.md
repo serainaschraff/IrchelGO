@@ -2149,3 +2149,36 @@ Removed territory assignment APIs and compatibility types that were referenced o
 No whole files were deleted during this audit. The README variants, transcript/archive and survey notes, TODO, and developer notes serve human documentation/history roles. `dist/` is generated output used for preview/deployment; GitHub Actions rebuilds it from source.
 
 Validation: all 60 remaining tests pass, TypeScript and the production build pass with the existing large-chunk advisory, and `git diff --check` passes.
+
+## Turn 139
+
+### User
+
+change the animal placing behavior. if the detected or estimated surface is long enough place the animal at a 5m distance from the user, if the surface is smaller place it at the furthest possible point.
+
+### Assistant
+
+Updated both AR placement paths to target 5 m horizontally from the user's ground projection in the hit direction when the surface supports that point. WebXR checks the detected plane polygon and otherwise places at the furthest point along the same surface. If bounds are unavailable, WebXR uses 5 m only when the hit itself supports it, otherwise retaining the valid hit. 8th Wall estimates available extent from same-plane hit samples; feature-point plane estimates use their support points, placing at 5 m when supported or at the furthest sampled point when shorter. Updated placement status text and the README/developer notes to describe the behavior and sampling limitation.
+
+Validation: all 65 tests pass, the production build and TypeScript checks pass with the existing large-chunk advisory, and `git diff --check` passes. Physical-device validation is still required for WebXR plane polygon alignment and 8th Wall surface-sample accuracy.
+
+## Turn 140
+
+### User
+
+are the dist files currently staged for git needed to be pushed?
+
+### Assistant
+
+No. The staged `dist/` files are generated build output, and the GitHub Pages workflow runs `npm ci` and `npm run build` before deploying `dist/`, so those staged build files are not needed for deployment. The runtime assets and source files under `public/` and the app source remain the inputs that need to be pushed. The staged `dist/` changes have not been unstaged.
+
+## Turn 141
+
+### User
+
+Is it necessaryto push the dist folder?
+Is that what github deploys as pages?
+
+### Assistant
+
+No, you do not need to push the `dist/` folder for this repository's Pages deployment. GitHub Actions checks out the source, installs dependencies, runs `npm run build`, then uploads and deploys the resulting `dist/` folder as the GitHub Pages site. That means GitHub deploys the built contents of `dist/`, but generates them during the workflow rather than using the committed copy.

@@ -12,11 +12,12 @@ IrchelGO is a Vite + React + TypeScript mobile AR experience for the University 
 - `src/components/RedWalls.tsx` visualizes wall planes detected through WebXR.
 - `src/utils/eightWall.ts` lazily loads the 8th Wall runtime and runs its separate Three.js camera/tracking pipeline. Do not run WebXR and 8th Wall camera pipelines concurrently; stop 8th Wall when leaving that mode.
 - Browser camera, motion sensor, and geolocation integrations belong in `src/utils/*`, not in React components.
-- The old screen-relative camera tap-to-place fallback remains commented out in `src/App.tsx`.
 
 ### WebXR and 8th Wall
 
 `src/App.tsx` creates one module-level XR store with plane detection and hit testing enabled. `enterAR()` must remain behind an explicit user gesture; automatic session offer is disabled.
+
+Animal placement targets 5 m horizontally from the camera's ground projection along the hit direction. WebXR checks the detected plane polygon and uses the far edge when the 5 m target falls outside it. If plane bounds are unavailable, it uses 5 m only when the hit supports it, otherwise retaining that hit. 8th Wall estimates available extent from same-plane hit samples; feature-point plane estimates use their support points, so these fallback extents are approximate.
 
 The welcome screen is rendered immediately. The app waits two seconds before requesting camera access and starting GPS area matching. Permission failures stay on the welcome screen and are reported in Help; do not restore a separate permission-denied page.
 
@@ -28,7 +29,7 @@ Changes to camera, tracking, plane detection, or placement should be validated o
 
 ## Canton and animal data
 
-`public/data/map.geojson` is the only territory dataset loaded by the app. Each feature has an `area`, a unique `fid`, and a `source` identifying Irchel, Bülach, Switzerland, or Germany. The standalone map files remain as source datasets, but runtime map selection flags are no longer used.
+`public/data/map.geojson` is the only territory dataset used by the app. Each feature has an `area`, a unique `fid`, and a `source` identifying Irchel, Bülach, Switzerland, or Germany. Runtime map selection flags are no longer used.
 
 Irchel and Bülach encounters use the animal assignment configured for their `area`. Germany and Switzerland use a random animal from the active roster for every encounter. The active roster is final animals by default and the simple roster with `?simple=1`. For Switzerland only, `?simple=1` instead uses the existing per-canton simple assignments keyed by English canton name. The Swiss canton boundaries included in `public/data/map.geojson` originate from the geoBoundaries `gbOpen CHE ADM1 2022` dataset sourced from swisstopo; attribution refers to [swisstopo's geodata terms](https://www.swisstopo.admin.ch/en/home/meta/conditions/geodata/ogd.html).
 
@@ -55,7 +56,7 @@ To add or replace an encounter variant:
 1. Define a unique ID, display name, model, and palette in the relevant species module.
 2. Register the definition in `src/utils/animals.ts`.
 3. Add the ID to the appropriate runtime assignment in `src/utils/territories.ts` (or it may be selected randomly for a canton).
-4. Confirm the ID resolves through `isAnimalId()` and the model renders in both WebXR and 8th Wall.
+4. Confirm the ID resolves through `getAnimalDefinition()` and the model renders in both WebXR and 8th Wall.
 
 All variants of a species share the procedural geometry in `src/animals/CreatureModel.tsx`; colorways and names are defined in the species module. Keep species-defining anatomy visible at the gallery's viewing scale, and extend `tests/utils/animals.test.ts` when adding or redesigning a model. These tests check generated Three.js geometry, not rendered visual fidelity or biological accuracy, so inspect significant shape changes in the `?animal=1` gallery as well.
 

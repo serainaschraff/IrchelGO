@@ -17,6 +17,7 @@ import {
   type AnimalId,
 } from "./animals";
 import { loadAnimalGLB } from "./animalGLB";
+import { getSampledSurfacePlacementTarget } from "./surfacePlacement";
 import { disposeThreeObject } from "./three";
 
 type StartEightWallOptions = {
@@ -52,6 +53,13 @@ type HorizontalFeatureEstimate = {
   sampleCount: number;
   horizontalSpan: number;
   distanceFromCamera: number;
+  reachedPreferredDistance: boolean;
+};
+
+type SurfacePlacementHit = {
+  hit: EightWallHit;
+  distance: number;
+  reachedPreferredDistance: boolean;
 };
 
 type EightWallModule = {
@@ -427,6 +435,18 @@ function findHorizontalFeatureEstimate(): HorizontalFeatureEstimate | undefined 
     distanceFromCamera = position.distanceTo(cameraPosition);
   }
 
+  const placementTarget = getSampledSurfacePlacementTarget(
+    activeCamera?.getWorldPosition(new Vector3()) ?? new Vector3(),
+    position,
+    bestCluster.map(({ hit }) => hit.position),
+  );
+  position.set(
+    placementTarget.position.x,
+    estimatedHeight,
+    placementTarget.position.z,
+  );
+  distanceFromCamera = placementTarget.distance;
+
   return {
     hit: {
       type: "ESTIMATED_SURFACE",
@@ -441,6 +461,7 @@ function findHorizontalFeatureEstimate(): HorizontalFeatureEstimate | undefined 
     sampleCount,
     horizontalSpan,
     distanceFromCamera,
+    reachedPreferredDistance: placementTarget.reachedPreferredDistance,
   };
 }
 
@@ -507,13 +528,77 @@ function inspectHitResults(api: ReadyEightWallApi) {
 
   bestSurfaceHit = bestCandidate?.hit;
   bestHorizontalAlignment = bestCandidate?.horizontalAlignment ?? 0;
+  const surfacePlacement = bestCandidate
+    ? getDetectedSurfacePlacement(bestCandidate.hit, hits)
+    : undefined;
   updateFeaturePointHistory(featurePoints, performance.now());
   return {
     hits,
     bestSurfaceHit,
+    surfacePlacement,
     bestHorizontalAlignment,
     featurePointCount: featurePointHistory.length,
     featureEstimate: findHorizontalFeatureEstimate(),
+  };
+}
+
+function getDetectedSurfacePlacement(
+  hit: EightWallHit,
+  hits: readonly EightWallHit[],
+): SurfacePlacementHit {
+  const hitRotation = new Quaternion(
+    hit.rotation.x,
+    hit.rotation.y,
+    hit.rotation.z,
+    hit.rotation.w,
+  );
+  const hitNormal = new Vector3(0, 1, 0).applyQuaternion(hitRotation);
+  const supportPoints = hits
+    .filter((candidate) => candidate.type === hit.type)
+    .filter((candidate) => {
+      const candidateRotation = new Quaternion(
+        candidate.rotation.x,
+        candidate.rotation.y,
+        candidate.rotation.z,
+        candidate.rotation.w,
+      );
+      const candidateNormal = new Vector3(0, 1, 0).applyQuaternion(
+        candidateRotation,
+      );
+      const offset = new Vector3(
+        candidate.position.x - hit.position.x,
+        candidate.position.y - hit.position.y,
+        candidate.position.z - hit.position.z,
+      );
+      return (
+        Math.abs(hitNormal.dot(candidateNormal)) >= 0.98 &&
+        Math.abs(offset.dot(hitNormal)) <= FEATURE_PLANE_HEIGHT_TOLERANCE
+      );
+    })
+    .map(({ position }) => position);
+  const cameraPosition = activeCamera?.getWorldPosition(new Vector3()) ??
+    new Vector3();
+  const target = getSampledSurfacePlacementTarget(
+    cameraPosition,
+    hit.position,
+    supportPoints,
+  );
+  const position = { ...target.position };
+  if (Math.abs(hitNormal.y) > 1e-6) {
+    position.y =
+      hit.position.y -
+      (hitNormal.x * (position.x - hit.position.x) +
+        hitNormal.z * (position.z - hit.position.z)) /
+        hitNormal.y;
+  }
+
+  return {
+    hit: {
+      ...hit,
+      position,
+    },
+    distance: target.distance,
+    reachedPreferredDistance: target.reachedPreferredDistance,
   };
 }
 
@@ -712,6 +797,7 @@ function installPipeline(api: ReadyEightWallApi) {
       const {
         hits,
         bestSurfaceHit,
+        surfacePlacement,
         bestHorizontalAlignment,
         featurePointCount,
         featureEstimate,
@@ -742,17 +828,25 @@ function installPipeline(api: ReadyEightWallApi) {
 
       if (
         bestSurfaceHit &&
+        surfacePlacement &&
         bestHorizontalAlignment >= MIN_HORIZONTAL_ALIGNMENT &&
         activeAnimalId
       ) {
+        const surfaceKind =
+          bestSurfaceHit.type === "DETECTED_SURFACE" ? "detected" : "estimated";
+        const placementStatus = surfacePlacement.reachedPreferredDistance
+          ? `Animal placed 5 m away on the ${surfaceKind} surface.`
+          : `Animal placed at the furthest sampled point of the ${surfaceKind} surface (${surfacePlacement.distance.toFixed(1)} m; under 5 m).`;
         placeAnimalFromSurfaceHit(
-          bestSurfaceHit,
-          "Animal placed on a horizontal surface near the center of your view.",
+          surfacePlacement.hit,
+          placementStatus,
         );
       } else if (featureEstimate && activeAnimalId) {
         placeAnimalFromSurfaceHit(
           featureEstimate.hit,
-          `Experimental plane estimated from ${featureEstimate.supportCount} feature points; animal placed along your view direction, ${featureEstimate.distanceFromCamera.toFixed(1)} m ahead at the approximate surface height.`,
+          featureEstimate.reachedPreferredDistance
+            ? `Experimental plane estimated from ${featureEstimate.supportCount} feature points; animal placed 5 m away.`
+            : `Experimental plane estimated from ${featureEstimate.supportCount} feature points; animal placed at the furthest sampled point (${featureEstimate.distanceFromCamera.toFixed(1)} m; under 5 m).`,
         );
       }
     },

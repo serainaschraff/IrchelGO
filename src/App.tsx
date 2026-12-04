@@ -393,8 +393,10 @@ export default function App() {
               status.includes("animal placed")
             ) {
               setPlaneUseStatus("estimated");
-            } else if (status.includes("Animal placed on a horizontal surface")) {
+            } else if (status.includes("Animal placed") && status.includes("detected surface")) {
               setPlaneUseStatus("confirmed");
+            } else if (status.includes("Animal placed") && status.includes("estimated surface")) {
+              setPlaneUseStatus("estimated");
             }
             if (debugEnabled && status !== lastEightWallStatusRef.current) {
               lastEightWallStatusRef.current = status;
