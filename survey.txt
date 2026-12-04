@@ -1,0 +1,18 @@
+Visual Integration & Realism
+- How stable did the animals appear? (Where there any glitches?)
+- How accurately did the animals fit into their surroundings? (Was the size adequate? Where they placed in weird locations?)
+- To what extent did the animals seem like a believable part of the real scene?
+
+Location Relevance & Sense of Discovery
+- How well did each animal seem to suit the place where they were discovered?
+- How exciting or motivating was it to visit different places to find new animals?
+- How appropriate did was the number of animals?
+
+Usability & Technology (UX / Performance)
+- How smoothly did the website run (e.g., loading times, lag, environment detection)?
+- How quickly and reliably did the animal appear?
+- Does your phone support WebXR or 8th Wall?
+
+Open-ended questions
+- What did you like most about the animals or the experience overall?
+- Were there any moments when something was distracting, unstable, or did not work as expected?

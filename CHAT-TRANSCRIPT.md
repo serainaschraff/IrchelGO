@@ -1766,3 +1766,187 @@ I removed those three generated build artifacts. The 13 runtime models in `publi
 Moved the 8th Wall license and warranty-disclaimer link into the Help panel and removed its separate page-bottom link. Added a Help button and the same panel to the WebXR DOM overlay; the ordinary page Help control is hidden while WebXR is active. The immersive control is positioned within the safe-area inset and remains scrollable and interactive.
 
 Validation: `npm.cmd run build`, `npm.cmd test` (54 tests), and `git diff --check` passed. A physical-device WebXR session is still needed to verify the immersive DOM overlay in-browser.
+
+## Turn 117
+
+### User
+
+1. Is it possible to add light and shadows according to the light sources detected in the scene? if yes, what are the possible drawbacks if this were to be implemented?
+2. without changing anything else in the code, add a geojson file containing one polygon for germany.
+3. is it possible to classify the perceived scene and assign animals according to this?If yes, what kind of parameters are needed to do those classifications?
+4. is there public knowledge available of which phones support webXR? if yes which ones do?
+5. do i see correctly that there is no need to commit and push the animal files in the dist folder?
+6. translate the following into english and save it into a survey.txt file:
+Visuelle Integration & Realismus
+- Wie stabil und passgenau wirkten die Tiere an ihrem Platz in der Umgebung?
+- Wie gut fügten sich die Tiere in Licht, Schatten und Perspektive der echten Umgebung ein?
+- Inwiefern wirkten die Tiere wie ein glaubwürdiger Teil der realen Szene?
+
+Standortbezug & Entdeckergefühl
+- Wie gut passte das jeweilige Tier für mein Gefühl zu dem Ort, an dem ich es entdeckt habe?
+- Wie spannend oder motivierend war es, an verschiedene Orte zu gehen, um neue Tiere zu finden?
+- Wie passend war die Anzahl der Tiere?
+
+Bedienbarkeit & Technik (UX / Performance)
+- Wie reibungslos lief die Website (z. B. Ladezeiten, Ruckeln, Erkennung der Umgebung)?
+- Wie schnell und zuverlässig erschien das Tier, sobald ich am richtigen Ort war?
+- Hat dein Handy WebXR oder 8th-Wall?
+
+offene Fragen
+- Was hat dir an den Tieren oder dem Erlebnis insgesamt am besten gefallen?
+- Gab es Momente, in denen etwas gestört, gewackelt oder nicht wie erwartet funktioniert hat?
+
+### Assistant
+
+1. Yes. WebXR's Lighting Estimation API can provide an estimated primary light direction and intensity plus spherical-harmonic lighting data. That can drive virtual ambient/directional lighting and generated animal shadows. It estimates overall illumination; it does not reliably identify individual lamps or automatically reproduce real-world shadows. The API is experimental/unevenly supported, and requesting it may fail on some devices. Other drawbacks include noisy estimates or visible lighting changes, extra GPU/battery cost for shadow rendering, lower frame rates, and shadows that still do not match real occlusion. Keep it optional with a fallback. The 8th Wall path would need its own compatible lighting-estimation integration.
+
+2. Added [public/data/germany.geojson](./public/data/germany.geojson) without changing application code or map selection. It contains one country feature with `area: "germany"` in CRS84/WGS84. Its geometry is a MultiPolygon with 22 parts so offshore islands are retained. The boundary comes from Natural Earth 1:10m Admin 0 Countries. It is not wired into the runtime map selector. Natural Earth data is public domain ([terms](https://www.naturalearthdata.com/about/terms-of-use/)).
+
+3. Yes. A vision classifier could classify categories such as indoor/outdoor, vegetation, water, buildings, or open ground, then apply explicit rules or scores to select animals. Parameters to decide include the scene/animal category taxonomy; required inputs (camera image, detected planes/labels, GPS, distance, size, lighting); training data and labeling; confidence threshold; class-to-animal mapping and tie-breaking; and what to do when confidence is low. WebXR plane labels alone are not a general-purpose scene classifier. On-device inference avoids sending camera images off-device; server classification would raise privacy, connectivity, and latency concerns.
+
+4. Yes, but there is no universal phone-only WebXR compatibility list: support depends on the browser, OS, AR services, and whether the specific `immersive-ar` session is available. The [Can I use WebXR table](https://caniuse.com/webxr) currently marks Android Chrome as partial support and iOS Safari as unsupported. Google's [ARCore supported-device catalog](https://developers.google.com/ar/devices) gives model-level Android coverage, including Google Pixel, Samsung, OnePlus, and Xiaomi models, with per-model/version caveats. For a particular phone, check the exact model in that catalog and test `navigator.xr.isSessionSupported("immersive-ar")` in its browser. 8th Wall has its own runtime compatibility, separate from WebXR.
+
+5. Correct for the animal model copies. The source GLBs are in `public/models/`; Vite copies them into `dist/models/` during `npm run build`. The [GitHub Pages workflow](./.github/workflows/deploy-pages.yml) builds and deploys `dist`, so you do not need to commit or push generated `dist/models` copies separately. I confirmed no `dist/models/*.glb` files are tracked.
+
+6. Translated the survey and saved it as [survey.txt](./survey.txt).
+
+Validation: the GeoJSON parses as one FeatureCollection feature; its 22 polygon parts have closed rings and valid longitude/latitude ranges. `git diff --check` passes. No application code was changed, so I did not run the app build or test suite.
+
+## Turn 118
+
+### User
+
+1. change the multipolygon to several polygons, with one line per polygon
+2. how big would the effort be to implement the vision classifier?
+3. the help section between 8th wall and WebXR is very different. where can i see what is represented in each such that it can be aligned?
+
+### Assistant
+
+1. Changed `public/data/germany.geojson` from one MultiPolygon feature into 22 separate Polygon features, with each feature (and therefore each polygon) on its own line. Kept the same polygon coordinates, CRS84, and territory name; each feature has a distinct `fid`.
+
+2. A reasonable estimate is a 1–2 day feasibility spike, 3–7 engineering days for a simple MVP using a pretrained on-device classifier and a small set of scene categories, and roughly 2–4 weeks for a polished version tested across both WebXR and 8th Wall on target phones. Custom data collection/model training or difficult camera-frame access can add time. The key early risk is getting camera frames reliably from both AR runtimes; a plane/wall-only heuristic would be quicker but is not general scene understanding.
+
+3. The Help panel's content is shared in `src/App.tsx`: `troubleshootingPanel` defines the text at lines 656–720. It is rendered in the WebXR DOM overlay by `WebXRDomOverlay` at lines 69–124 and through the regular page control for idle/8th Wall at lines 871–883. Therefore its help prose is already aligned. Its presentation differs: WebXR places it in an immersive DOM overlay, while 8th Wall uses the normal page overlay. With `?debug=1`, additional mode-specific diagnostics appear: WebXR plane counts and hit-test summary in `WebXRDomOverlay`, while other debug status and the 8th Wall hit-test legend are in the page UI. Styling for the normal panel and WebXR placement is in `src/index.css` at lines 206–280 and 368–405. These locations show what to align; no Help code was changed in this turn.
+
+Validation: parsed the GeoJSON and confirmed 22 Polygon features, one feature per line, with closed rings and valid CRS84 longitude/latitude values. `git diff --check` passes. No application code was changed.
+
+## Turn 119
+
+### User
+
+1. why is the first line not highlighted as the rest of the file?
+
+### Assistant
+
+If you mean the first polygon feature, it is on line 6 and is about 50,686 characters long. VS Code limits syntax tokenization on very long lines (by default around 20,000 characters) to keep the editor responsive, so that line may appear unhighlighted. The other polygon rows are shorter and can be highlighted normally. The first physical line is only the opening `{`, so it has no JSON property or value to color. This is editor display behavior; the GeoJSON remains valid. I did not change the file.
+
+## Turn 120
+
+### User
+
+1. create a similar seperate geojson file for switzerland
+2. sometimes when the glb files are mentioned it says Animal.glb. remove the .glb
+3. for the help section, change the following:
+What is happening? state if WebXR or 8th wall has been used, reduce the debug info: i want to know if an estimated or confimed plane has been used, but no need for the number of points, no need for placement information
+How the experiment works: only mention "AR starts after you tap Start Game" if the game has not been started yet
+do not mention that there are webXR and 8th wall options
+remove the word random in the encounter bullet point
+move the access and camera point as the second under how it works
+only show licence info if 8th wall is acctually used
+4. ensure that for all screens and in both modes the help button is in the lower left corner and see through just as it is right now when in 8thwall AR
+5. ensure that for both webXR and 8thWall there is a button at the top right "Stop AR" that returns the user to the main menu
+6. Ensure that for both webXr and 8th Wall there is a text at the top left "Irchel Go", but do not show this text when on the main menu.
+7. ensure that the first screen that is loaded is the welcome page, pause 2 secs, then ask for permissions. remove the permissions denied page, this has not worked well during testing.
+
+### Assistant
+
+Implemented the requested changes:
+
+- Added `public/data/switzerland.geojson` as a standalone CRS84 country boundary, matching the one-line-per-polygon format. Like the Germany file, it is not connected to the runtime map selector.
+- Removed `.glb` from animal-facing status messages.
+- Updated Help to identify WebXR or 8th Wall, report confirmed/estimated plane use, and omit point counts and placement details. The Start Game explanation appears only before the game starts; access/camera guidance follows it. Help no longer lists both runtime options, removes "random" from the encounter text, and shows the license information only in 8th Wall mode.
+- Positioned Help at the lower left in all screens and added AR-only "Irchel Go" and top-right "Stop AR" controls for both modes.
+- Kept the welcome page visible on startup, delayed camera and location permission requests by two seconds, and removed the separate permission-denied page. Help reports access status and offers retry buttons after denial.
+- Updated the developer notes, README, and tests.
+
+Validation: `npm.cmd run build` passed (with the existing large-chunk advisory), all 54 tests passed, and `git diff --check` passed. Camera/location prompts, WebXR tracking, and 8th Wall controls still require physical-device testing.
+
+## Turn 121
+
+### User
+
+change to have one polygon per canton
+
+### Assistant
+
+Updated `public/data/switzerland.geojson` to contain one feature per Swiss canton (26 total), using the canton boundaries already present in `public/data/animal-areas.geojson`. Each feature has an `area` name and `fid`. Cantons with disconnected parts retain their MultiPolygon geometry so their full boundaries are not lost. Updated the developer notes to describe the canton-level file and its source.
+
+Validation: confirmed all 26 canton codes are unique, every output geometry matches its source boundary, all polygon rings are closed, and coordinates are within CRS84 longitude/latitude ranges. `git diff --check` passes.
+
+## Turn 122
+
+### User
+
+change the swiss map such that only the fields which are present in the german map are also present in the swiss map
+
+### Assistant
+
+Updated `public/data/switzerland.geojson` so its top-level fields match the Germany map, and each canton feature now contains only `area` and `fid`. Canton names, IDs, and geometries are retained.
+
+Validation: confirmed all 26 features have exactly the Germany map's feature-property fields, unique canton names and IDs, and matching top-level fields. `git diff --check` passes.
+
+## Turn 123
+
+### User
+
+change the canton names to be in English
+
+### Assistant
+
+Changed the Swiss map's `area` values to English canton names, including Geneva, Grisons, Lucerne, and Zurich. Preserved all 26 features, IDs, geometries, and the `area`/`fid` property schema.
+
+Validation: confirmed the English names, 26 features, retained IDs and geometries, Germany-compatible properties, and `git diff --check`.
+
+## Turn 124
+
+### User
+
+check map.geojson which is a copy pasted version of the other maps combined. check if this is a valid document. clean up formatting differences.
+is the fid field contributing to the functionality? If not, delete it, if yes do not change anything yet.
+
+### Assistant
+
+Validated and normalized `public/data/map.geojson`. It is valid JSON/GeoJSON with 70 features and its features exactly match the combined Irchel, B?lach, Switzerland, and Germany maps. Standardized indentation, property ordering, and one-feature-per-line formatting.
+
+Kept `fid`: application code requires it when validating area-name territory properties and uses it to form `areaId` values. One caveat: the combined map has two `hilltop` features with `fid: 8`; if the combined collection were loaded and assigned together, these would generate the same `areaId`. The app currently loads individual map datasets rather than `map.geojson`.
+
+Validation: checked every feature schema, Polygon/MultiPolygon ring closure, finite CRS84 coordinates, exact source-feature equivalence, and `git diff --check`.
+
+## Turn 125
+
+### User
+
+1. add a tag for the source file.
+2. do not change the fid for Irchel. add 100 to the fid for B?lach, add 1000 for Switzerland, and 2000 for Germany
+
+### Assistant
+
+Updated `public/data/map.geojson`: each feature now has a `source` property naming its source file. Kept all Irchel `fid` values unchanged; added 100 to B?lach IDs, 1000 to Switzerland IDs, and 2000 to Germany IDs. The resulting 70 area/ID pairs are unique.
+
+Validation: matched each feature to the source map by geometry, checked each requested offset and source tag, and ran `git diff --check`. Existing area labels and geometries were preserved.
+
+## Turn 126
+
+### User
+
+1. change the map assignment such that only map.geojson will be used in the future:
+- remove the unnecessary flags
+- assign the animals according to the area field, unless the source is Germany then choose a random animal for each encounter, if the source is Switzerland and there is no simple flag, same as for Germany, if there is the simple flag assign according to the area/cantons which have been assigned before
+
+simple_when_enabled
+
+### Assistant
+
+Changed the runtime to load only `public/data/map.geojson` and removed the `ch` and `buli` map-selection flags. Irchel and B?lach still use their configured area assignments. Germany and Switzerland choose a random animal each encounter from final animals by default. Per the clarification `simple_when_enabled`, Germany uses the simple roster when `?simple=1`; Switzerland uses the previous per-canton assignments in simple mode and the random final roster otherwise.
+
+Updated tests, README, and developer notes. Validation: production build passed with the existing large-chunk advisory; all 57 tests passed. The combined map and source-specific assignments are covered by territory tests.

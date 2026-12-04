@@ -572,9 +572,10 @@ async function placeAnimalFromSurfaceHit(hit: EightWallHit, status: string) {
   } catch (error) {
     if (placementToken === pendingPlacementToken) {
       loadingAnimal = false;
-      const message = `Could not load animal "${animalId}": ${String(error)}`;
-      console.error(message, error);
-      onStatusChange(message);
+      console.error(`Could not load animal "${animalId}": ${String(error)}`, error);
+      onStatusChange(
+        `Could not load animal "${animalId}": ${String(error).replace(/\.glb\b/gi, "")}`,
+      );
     }
     return;
   }

@@ -17,13 +17,14 @@ export default function GLBAnimalModel({
 }: GLBAnimalModelProps) {
   const [model, setModel] = useState<Group | null>(null);
   const onStatusRef = useRef(onStatus);
+  const displayName = glbFile.replace(/\.glb$/i, "");
   onStatusRef.current = onStatus;
 
   useEffect(() => {
     let active = true;
     let loadedModel: Group | null = null;
     setModel(null);
-    onStatusRef.current?.(`Loading ${glbFile}...`);
+    onStatusRef.current?.(`Loading ${displayName}...`);
 
     void loadAnimalGLB(glbFile).then(
       (loaded) => {
@@ -33,11 +34,12 @@ export default function GLBAnimalModel({
         }
         loadedModel = loaded;
         setModel(loaded);
-        onStatusRef.current?.(`${glbFile} loaded.`);
+        onStatusRef.current?.(`${displayName} loaded.`);
       },
       (error: unknown) => {
         if (!active) return;
-        const message = `Could not load ${glbFile}: ${String(error)}`;
+        const safeError = String(error).replace(/\.glb\b/gi, "");
+        const message = `Could not load ${displayName}: ${safeError}`;
         console.error(message, error);
         onStatusRef.current?.(message);
       },
@@ -47,7 +49,7 @@ export default function GLBAnimalModel({
       active = false;
       if (loadedModel) disposeThreeObject(loadedModel);
     };
-  }, [glbFile]);
+  }, [displayName, glbFile]);
 
   if (!model) return null;
 

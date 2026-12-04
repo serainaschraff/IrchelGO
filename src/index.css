@@ -198,9 +198,47 @@ body {
 
 .session-controls {
   position: absolute;
-  top: 20px;
-  right: 20px;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
   z-index: 4;
+}
+
+.ar-header {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 6;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.ar-title {
+  margin: 0;
+  color: white;
+  font-size: 1.25rem;
+  line-height: 1.2;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
+}
+
+.stop-ar-button {
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 999px;
+  background: rgba(15, 24, 30, 0.32);
+  color: white;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+}
+
+.stop-ar-button:focus-visible {
+  outline: 2px solid #f2c877;
+  outline-offset: 3px;
 }
 
 .troubleshooting {
@@ -210,6 +248,7 @@ body {
   z-index: 5;
   color: white;
   text-align: left;
+  pointer-events: auto;
 }
 
 .troubleshooting-toggle {
@@ -251,6 +290,22 @@ body {
 .troubleshooting-panel h2 {
   margin: 0 0 12px;
   font-size: 1.15rem;
+}
+
+.permission-retry-button {
+  margin: -4px 0 12px;
+  padding: 7px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.permission-retry-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 .troubleshooting-panel h3 {
@@ -374,23 +429,6 @@ body {
   pointer-events: none;
 }
 
-.xr-help-controls {
-  position: absolute;
-  top: max(12px, env(safe-area-inset-top));
-  right: max(12px, env(safe-area-inset-right));
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
-  pointer-events: auto;
-}
-
-.xr-help-controls .troubleshooting-panel {
-  position: static;
-  width: min(22rem, calc(100vw - 24px));
-  max-height: min(70vh, 34rem);
-}
-
 .troubleshooting-panel a {
   color: #f2c877;
   overflow-wrap: anywhere;
@@ -399,27 +437,6 @@ body {
 .troubleshooting-panel a:focus-visible {
   outline: 2px solid #f2c877;
   outline-offset: 3px;
-}
-
-.xr-live-debug {
-  position: absolute;
-  top: max(12px, env(safe-area-inset-top));
-  left: max(12px, env(safe-area-inset-left));
-  width: min(340px, calc(100vw - 24px));
-  box-sizing: border-box;
-  padding: 10px 12px;
-  max-height: 28vh;
-  overflow: auto;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.78);
-  font-size: 12px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.xr-live-debug p {
-  margin: 6px 0 0;
 }
 
 .location-not-found {

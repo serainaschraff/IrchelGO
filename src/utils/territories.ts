@@ -3,6 +3,7 @@ import type {
   GeoJSONAreaFeature,
 } from "./geolocation";
 import { animalRegistry, type AnimalId } from "./animals";
+import { finalAnimalDefinitions } from "../animals/finalAnimals";
 
 export type TerritoryProperties = {
   fid: number;
@@ -11,6 +12,12 @@ export type TerritoryProperties = {
 };
 
 export type AreaNameTerritoryProperties = TerritoryProperties;
+
+export type TerritorySource = "Irchel" | "Bülach" | "Switzerland" | "Germany";
+
+export type MapTerritoryProperties = TerritoryProperties & {
+  source: TerritorySource;
+};
 
 export type CantonTerritoryProperties = {
   areaId: string;
@@ -114,6 +121,42 @@ const finalCantonAnimalBySimpleAnimal: Readonly<Record<string, AnimalId>> = {
   "timber-wolf": "final-fox",
 };
 
+const cantonISOByAreaName: Readonly<Record<string, string>> = {
+  Aargau: "CH-AG",
+  "Appenzell Ausserrhoden": "CH-AR",
+  "Appenzell Innerrhoden": "CH-AI",
+  "Basel-Landschaft": "CH-BL",
+  "Basel-Stadt": "CH-BS",
+  Bern: "CH-BE",
+  Fribourg: "CH-FR",
+  Geneva: "CH-GE",
+  Glarus: "CH-GL",
+  Grisons: "CH-GR",
+  Jura: "CH-JU",
+  Lucerne: "CH-LU",
+  Neuchatel: "CH-NE",
+  "Neuchâtel": "CH-NE",
+  Nidwalden: "CH-NW",
+  Obwalden: "CH-OW",
+  Schaffhausen: "CH-SH",
+  Schwyz: "CH-SZ",
+  Solothurn: "CH-SO",
+  "St. Gallen": "CH-SG",
+  Thurgau: "CH-TG",
+  Ticino: "CH-TI",
+  Uri: "CH-UR",
+  Valais: "CH-VS",
+  Vaud: "CH-VD",
+  Zug: "CH-ZG",
+  Zurich: "CH-ZH",
+};
+
+const simpleRandomAnimalPool = [...new Set([
+  ...Object.values(simpleAreaAnimalAssignments).flat(),
+  ...Object.values(cantonAnimalAssignments).flat(),
+])];
+const finalRandomAnimalPool = finalAnimalDefinitions.map(({ id }) => id);
+
 export function isTerritoryProperties(
   value: unknown,
 ): value is TerritoryProperties | null {
@@ -126,6 +169,19 @@ export function isTerritoryProperties(
     "area" in value &&
     typeof value.area === "string" &&
     value.area.length > 0
+  );
+}
+
+export function isMapTerritoryProperties(
+  value: unknown,
+): value is MapTerritoryProperties | null {
+  if (!isTerritoryProperties(value) || value === null) return false;
+  return (
+    "source" in value &&
+    (value.source === "Irchel" ||
+      value.source === "Bülach" ||
+      value.source === "Switzerland" ||
+      value.source === "Germany")
   );
 }
 
@@ -190,6 +246,67 @@ export function assignAreaAnimalsToTerritories(
   return { ...collection, features };
 }
 
+export function assignMapAnimalsToTerritories(
+  collection: GeoJSONAreaCollection<MapTerritoryProperties>,
+  simpleAnimals = false,
+): GeoJSONAreaCollection<AnimalAreaProperties> {
+  const randomAnimalPool = simpleAnimals
+    ? simpleRandomAnimalPool
+    : finalRandomAnimalPool;
+  for (const animalId of randomAnimalPool) {
+    if (!animalRegistry.some((animal) => animal.id === animalId)) {
+      throw new Error(`Random territory pool references an unregistered animal "${animalId}".`);
+    }
+  }
+
+  const features: GeoJSONAreaFeature<AnimalAreaProperties>[] = collection.features.map(
+    (feature) => {
+      const properties = feature.properties;
+      if (properties === null) {
+        throw new Error("Cannot assign animals to a territory without properties.");
+      }
+
+      let animals: readonly AnimalId[];
+      if (properties.source === "Germany") {
+        animals = randomAnimalPool;
+      } else if (properties.source === "Switzerland") {
+        if (simpleAnimals) {
+          const cantonISO = cantonISOByAreaName[properties.area];
+          if (!cantonISO) {
+            throw new Error(
+              `No canton identifier is configured for territory "${properties.area}".`,
+            );
+          }
+          animals = getCantonAnimals(cantonISO, true);
+        } else {
+          animals = randomAnimalPool;
+        }
+      } else {
+        animals = (simpleAnimals
+          ? simpleAreaAnimalAssignments
+          : finalAreaAnimalAssignments)[properties.area] ?? [];
+        if (animals.length === 0) {
+          throw new Error(
+            `No animal assignment is configured for territory "${properties.area}".`,
+          );
+        }
+      }
+
+      return {
+        ...feature,
+        properties: {
+          ...properties,
+          areaId: `${properties.area}-${properties.fid}`,
+          areaName: properties.area,
+          animals: [...animals],
+        },
+      };
+    },
+  );
+
+  return { ...collection, features };
+}
+
 export function assignIrchelAnimalsToTerritories(
   collection: GeoJSONAreaCollection<TerritoryProperties>,
   simpleAnimals = false,
@@ -208,31 +325,7 @@ export function assignAnimalsToCantonTerritories(
         throw new Error("Cannot assign animals to a territory without properties.");
       }
 
-      const simpleAnimalsForCanton = cantonAnimalAssignments[properties.cantonISO];
-      if (!simpleAnimalsForCanton) {
-        throw new Error(
-          `No animal assignment is configured for canton "${properties.cantonISO}".`,
-        );
-      }
-      const animals = simpleAnimals
-        ? simpleAnimalsForCanton
-        : [...new Set(
-            simpleAnimalsForCanton.map((animalId) => {
-              const finalAnimalId = finalCantonAnimalBySimpleAnimal[animalId];
-              if (!finalAnimalId) {
-                throw new Error(
-                  `No final animal mapping is configured for canton "${properties.cantonISO}".`,
-                );
-              }
-              return finalAnimalId;
-            }),
-          )];
-
-      for (const animalId of animals) {
-        if (!animalRegistry.some((animal) => animal.id === animalId)) {
-          throw new Error(`Canton "${properties.cantonISO}" references an unregistered animal.`);
-        }
-      }
+      const animals = getCantonAnimals(properties.cantonISO, simpleAnimals);
 
       return {
         ...feature,
@@ -245,4 +338,36 @@ export function assignAnimalsToCantonTerritories(
   );
 
   return { ...collection, features };
+}
+
+function getCantonAnimals(
+  cantonISO: string,
+  simpleAnimals: boolean,
+): readonly AnimalId[] {
+  const simpleAnimalsForCanton = cantonAnimalAssignments[cantonISO];
+  if (!simpleAnimalsForCanton) {
+    throw new Error(`No animal assignment is configured for canton "${cantonISO}".`);
+  }
+
+  const animals = simpleAnimals
+    ? simpleAnimalsForCanton
+    : [...new Set(
+        simpleAnimalsForCanton.map((animalId) => {
+          const finalAnimalId = finalCantonAnimalBySimpleAnimal[animalId];
+          if (!finalAnimalId) {
+            throw new Error(
+              `No final animal mapping is configured for canton "${cantonISO}".`,
+            );
+          }
+          return finalAnimalId;
+        }),
+      )];
+
+  for (const animalId of animals) {
+    if (!animalRegistry.some((animal) => animal.id === animalId)) {
+      throw new Error(`Canton "${cantonISO}" references an unregistered animal.`);
+    }
+  }
+
+  return animals;
 }

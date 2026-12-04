@@ -18,6 +18,8 @@ IrchelGO is a Vite + React + TypeScript mobile AR experience for the University 
 
 `src/App.tsx` creates one module-level XR store with plane detection and hit testing enabled. `enterAR()` must remain behind an explicit user gesture; automatic session offer is disabled.
 
+The welcome screen is rendered immediately. The app waits two seconds before requesting camera access and starting GPS area matching. Permission failures stay on the welcome screen and are reported in Help; do not restore a separate permission-denied page.
+
 The WebXR scene provides ambient and directional lights for the final GLB models' PBR materials. Keep scene lighting enabled when changing the Canvas/XR setup; without lights, standard glTF materials render nearly black.
 
 The 8th Wall runtime comes from `@8thwall/engine-binary`. The Vite plugin in `vite.config.ts` serves it during development and emits the runtime files into `dist/xr-runtime/` for production. Keep the runtime lazy-loaded rather than bundling its large binaries with the main app. Preserve the distributed `LICENSE` file and visible attribution in 8th Wall mode.
@@ -26,7 +28,9 @@ Changes to camera, tracking, plane detection, or placement should be validated o
 
 ## Canton and animal data
 
-`public/data/irchel.geojson` is the default campus territory map and retains its source geometry/properties. `src/utils/territories.ts` assigns its configured animal species and both color variants at runtime without editing the GeoJSON. Add `?ch=1` to instead load `public/data/animal-areas.geojson`, which contains the Swiss canton boundaries from the geoBoundaries `gbOpen CHE ADM1 2022` dataset sourced from swisstopo. `src/utils/territories.ts` keeps the defined species and variants assigned to each canton; those assignments are not stored in the GeoJSON. Its per-feature source and license attribution refer to [swisstopo's geodata terms](https://www.swisstopo.admin.ch/en/home/meta/conditions/geodata/ogd.html).
+`public/data/map.geojson` is the only territory dataset loaded by the app. Each feature has an `area`, a unique `fid`, and a `source` identifying Irchel, Bülach, Switzerland, or Germany. The standalone map files remain as source datasets, but runtime map selection flags are no longer used.
+
+Irchel and Bülach encounters use the animal assignment configured for their `area`. Germany and Switzerland use a random animal from the active roster for every encounter. The active roster is final animals by default and the simple roster with `?simple=1`. For Switzerland only, `?simple=1` instead uses the existing per-canton simple assignments keyed by English canton name. The Swiss canton boundaries in `public/data/switzerland.geojson` and `public/data/animal-areas.geojson` originate from the geoBoundaries `gbOpen CHE ADM1 2022` dataset sourced from swisstopo; attribution refers to [swisstopo's geodata terms](https://www.swisstopo.admin.ch/en/home/meta/conditions/geodata/ogd.html).
 
 Irchel area assignments used by the main game:
 
@@ -44,7 +48,7 @@ Irchel area assignments used by the main game:
 
 Animal definitions live in `src/animals/`; the registry and encounter selection live in `src/utils/animals.ts`. `CreatureModel.tsx` supplies the shared stylized geometry for every species, including fox. Each species module defines two animal variants with unique IDs, names, and color palettes.
 
-The main game uses the **Final Animals** column by default for Irchel and Bülach territory maps. Add `?simple=1` to use the procedural **Simple Animals** roster instead. The optional canton map also defaults to final GLBs, using the closest available final-animal counterpart for each configured simple species; `?simple=1` restores its original species assignments. The standalone `?animal=1` gallery retains its Simple/Final selector.
+The main game uses the **Final Animals** column by default for Irchel and Bülach areas. Add `?simple=1` to use the procedural **Simple Animals** assignments instead. Swiss simple-mode encounters use the previous canton-specific species assignments. The standalone `?animal=1` gallery retains its Simple/Final selector.
 
 To add or replace an encounter variant:
 
@@ -78,13 +82,11 @@ Run commands from the repository root:
 - `npm test` — run all Vitest unit and component tests in `tests/` (`npm.cmd test` in PowerShell if `npm` is blocked by the execution policy).
 - `npm run preview` — preview the production build.
 
-When testing diagnostics, append `?debug=1` to the URL. The default view hides developer-only diagnostics. In supported handheld WebXR browsers, the optional DOM overlay shows live horizontal/vertical plane and wall counts plus placement and hit-test status. Session lifecycle and throttled hit-test samples are written to the browser console and retained in a copyable log; consecutive no-hit samples are condensed into a timestamp range. DOM overlay support is device/browser dependent.
+When testing diagnostics, append `?debug=1` to the URL. The default view hides developer-only diagnostics. Session lifecycle and throttled hit-test samples are written to the browser console and retained in a copyable log; consecutive no-hit samples are condensed into a timestamp range. DOM overlay support is device/browser dependent.
 
-Use `?force8thwall=1` to make the Start button launch 8th Wall directly instead of selecting WebXR. `?game=1` places the denied-location reminder on a WebXR plane; 8th Wall keeps the reminder as an overlay. `?ch=1` selects the Swiss canton map, `?buli=1` selects the Bülach territory map, `?outside=1` changes the movement distance, and `?simple=1` opts gameplay into the procedural animal roster. `?animal=1` opens a standalone animal gallery; it skips XR support checks and animal-area loading/GPS access. Query flags can be combined, but the gallery takes precedence when `animal=1`. If geolocation permission is denied, the **Location not found!** indicator appears with a rotating crossed-out location pin and an access reminder.
+Use `?force8thwall=1` to make the Start button launch 8th Wall directly instead of selecting WebXR. `?outside=1` changes the movement distance, and `?simple=1` opts gameplay into the procedural animal roster. `?animal=1` opens a standalone animal gallery; it skips XR support checks and animal-area loading/GPS access. Query flags can be combined, but the gallery takes precedence when `animal=1`. Camera and location permission prompts start two seconds after the welcome page appears. If access is denied, the welcome page remains visible; the Help panel reports the access status.
 
 For localtunnel testing, run the dev server and tunnel in separate terminals. Vite is configured to allow generated `.loca.lt` subdomains and to fail rather than switch away from port 5173. This is a local-development workaround for browser APIs that need a secure context; it is not part of deployment.
-
-When location or camera permission is denied, the idle screen shows a permission gate instead of the welcome panel. Its retry buttons re-request the corresponding browser permission; if the browser has permanently blocked access, update the site's permission in browser/device settings and retry.
 
 Android USB debugging notes:
 
@@ -92,7 +94,7 @@ Android USB debugging notes:
 2. Run `adb reverse tcp:5173 tcp:5173`.
 3. Use Firefox `about:debugging#/setup` to inspect Android remote debugging.
 
-The test suite covers animal registry, generated anatomy cues, and encounter logic; GeoJSON location matching; AR path selection; debug-log summaries; and the denied-location indicator. It cannot verify visual fidelity, real camera/GPS permission prompts, WebXR plane tracking, or 8th Wall world tracking; inspect model changes in the gallery and validate AR behavior on supported physical devices. There is no separate lint script configured.
+The test suite covers animal registry, generated anatomy cues, and encounter logic; GeoJSON location matching; AR path selection; and debug-log summaries. It cannot verify visual fidelity, real camera/GPS permission prompts, WebXR plane tracking, or 8th Wall world tracking; inspect model changes in the gallery and validate AR behavior on supported physical devices. There is no separate lint script configured.
 
 ## Deployment
 

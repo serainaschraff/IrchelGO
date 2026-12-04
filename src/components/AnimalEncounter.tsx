@@ -13,7 +13,7 @@ type AnimalEncounterProps = {
   animalId: AnimalId;
   encounterNumber: number;
   debugEnabled: boolean;
-  onPlacementStatus: (status: string | null) => void;
+  onPlaneUsed: (status: "confirmed") => void;
   onDebug: (message: string) => void;
   onNewEncounter: () => void;
   onPlaced: (animalId: AnimalId, encounterNumber: number) => void;
@@ -36,7 +36,7 @@ export default function AnimalEncounter({
   animalId,
   encounterNumber,
   debugEnabled,
-  onPlacementStatus,
+  onPlaneUsed,
   onDebug,
   onNewEncounter,
   onPlaced,
@@ -44,6 +44,7 @@ export default function AnimalEncounter({
   const camera = useThree((state) => state.camera);
   const [placement, setPlacement] = useState<AnimalPlacement | null>(null);
   const hasPlacement = useRef(false);
+  const hasReportedPlaneUse = useRef(false);
   const hasReportedPlacement = useRef(false);
   const lastStatus = useRef<string | null>(null);
   const encounterDirection = useRef<Vector3 | null>(null);
@@ -58,7 +59,6 @@ export default function AnimalEncounter({
   function updateStatus(status: string) {
     if (lastStatus.current === status) return;
     lastStatus.current = status;
-    onPlacementStatus(status);
   }
 
   function reportHitTestDebug(summary: string, force = false) {
@@ -73,16 +73,15 @@ export default function AnimalEncounter({
 
   useEffect(() => {
     const status = "Scanning for a horizontal surface to place the animal...";
+    hasReportedPlaneUse.current = false;
     lastStatus.current = status;
-    onPlacementStatus(status);
     if (debugEnabled) {
       onDebug(`WebXR: placement scan started for animal=${animalId}, encounter=${encounterNumber}.`);
     }
     return () => {
       lastStatus.current = null;
-      onPlacementStatus(null);
     };
-  }, [animalId, debugEnabled, encounterNumber, onDebug, onPlacementStatus]);
+  }, [animalId, debugEnabled, encounterNumber, onDebug]);
 
   useEffect(() => {
     if (!placement || hasReportedPlacement.current) return;
@@ -135,6 +134,10 @@ export default function AnimalEncounter({
         );
       } else if (placementCandidate) {
         hasPlacement.current = true;
+        if (!hasReportedPlaneUse.current) {
+          hasReportedPlaneUse.current = true;
+          onPlaneUsed("confirmed");
+        }
         encounterDirection.current = getCameraDirection();
         cameraPanState.current.lastAttemptAt = performance.now();
         setPlacement(placementCandidate);
