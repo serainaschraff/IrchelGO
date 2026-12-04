@@ -10,8 +10,8 @@
 - [ ] Update the 10 m move-on distance to 25 m after playtesting.
 - [x] Restore camera-pan encounter settings from 30° and 100% chance to the original 90° and 30% chance after testing.
 - [ ] (Optional) Tune random encounter weights by animal species.
-- [ ] double check logic, does it make sense? are there any errors or questions to discuss?
-- [ ] are there options to refactor the code
+- [x] double check logic, does it make sense? are there any errors or questions to discuss?
+- [x] are there options to refactor the code
 
 ## Performance follow-up
 

@@ -201,37 +201,3 @@ export default function AnimalEncounter({
     />
   );
 }
-
-/*
-export function CameraFallbackAnimal({
-  animalId,
-  screenPosition,
-}: {
-  animalId: AnimalId;
-  screenPosition: [number, number];
-}) {
-  const camera = useThree((state) => state.camera);
-  const placement = useMemo(() => {
-    const point = new Vector3(
-      screenPosition[0] * 2 - 1,
-      1 - screenPosition[1] * 2,
-      0.5,
-    ).unproject(camera);
-    const direction = point.sub(camera.position).normalize();
-    const position = camera.position.clone().addScaledVector(direction, 1.5);
-    const yaw = Math.atan2(
-      camera.position.x - position.x,
-      camera.position.z - position.z,
-    );
-    return {
-      position: [position.x, position.y, position.z] as [number, number, number],
-      rotation: [0, yaw, 0] as [number, number, number],
-    };
-  }, [animalId, camera, screenPosition]);
-  const AnimalModel = getAnimalDefinition(animalId).WebXRModel;
-
-  return (
-    <AnimalModel position={placement.position} rotation={placement.rotation} />
-  );
-}
-*/

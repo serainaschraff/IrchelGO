@@ -5,13 +5,11 @@ import type {
 import { animalRegistry, type AnimalId } from "./animals";
 import { finalAnimalDefinitions } from "../animals/finalAnimals";
 
-export type TerritoryProperties = {
+type TerritoryProperties = {
   fid: number;
   area: string;
   [key: string]: unknown;
 };
-
-export type AreaNameTerritoryProperties = TerritoryProperties;
 
 export type TerritorySource = "Irchel" | "Bülach" | "Switzerland" | "Germany";
 
@@ -32,13 +30,6 @@ export function getTerritoryLocationStatus(
 
   return `Location acquired (±${Math.round(accuracyMeters)} m). ${locationDescription}`;
 }
-
-export type CantonTerritoryProperties = {
-  areaId: string;
-  areaName: string;
-  cantonISO: string;
-  [key: string]: unknown;
-};
 
 export type AnimalAreaProperties = {
   areaId: string;
@@ -200,67 +191,6 @@ export function isMapTerritoryProperties(
   );
 }
 
-export function isAreaNameTerritoryProperties(
-  value: unknown,
-): value is AreaNameTerritoryProperties | null {
-  return isTerritoryProperties(value);
-}
-
-export function isCantonTerritoryProperties(
-  value: unknown,
-): value is CantonTerritoryProperties | null {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "areaId" in value &&
-    typeof value.areaId === "string" &&
-    "areaName" in value &&
-    typeof value.areaName === "string" &&
-    "cantonISO" in value &&
-    typeof value.cantonISO === "string"
-  );
-}
-
-export function assignAreaAnimalsToTerritories(
-  collection: GeoJSONAreaCollection<TerritoryProperties>,
-  simpleAnimals = false,
-): GeoJSONAreaCollection<AnimalAreaProperties> {
-  const assignments = simpleAnimals
-    ? simpleAreaAnimalAssignments
-    : finalAreaAnimalAssignments;
-  const features: GeoJSONAreaFeature<AnimalAreaProperties>[] = collection.features.map(
-    (feature) => {
-      const properties = feature.properties;
-      if (properties === null) {
-        throw new Error("Cannot assign animals to a territory without properties.");
-      }
-
-      const animals = assignments[properties.area];
-      if (!animals) {
-        throw new Error(`No animal assignment is configured for territory "${properties.area}".`);
-      }
-
-      for (const animalId of animals) {
-        if (!animalRegistry.some((animal) => animal.id === animalId)) {
-          throw new Error(`Territory "${properties.area}" references an unregistered animal.`);
-        }
-      }
-
-      return {
-        ...feature,
-        properties: {
-          ...properties,
-          areaId: `${properties.area}-${properties.fid}`,
-          areaName: properties.area,
-          animals: [...animals],
-        },
-      };
-    },
-  );
-
-  return { ...collection, features };
-}
-
 export function assignMapAnimalsToTerritories(
   collection: GeoJSONAreaCollection<MapTerritoryProperties>,
   simpleAnimals = false,
@@ -313,39 +243,6 @@ export function assignMapAnimalsToTerritories(
           ...properties,
           areaId: `${properties.area}-${properties.fid}`,
           areaName: properties.area,
-          animals: [...animals],
-        },
-      };
-    },
-  );
-
-  return { ...collection, features };
-}
-
-export function assignIrchelAnimalsToTerritories(
-  collection: GeoJSONAreaCollection<TerritoryProperties>,
-  simpleAnimals = false,
-): GeoJSONAreaCollection<AnimalAreaProperties> {
-  return assignAreaAnimalsToTerritories(collection, simpleAnimals);
-}
-
-export function assignAnimalsToCantonTerritories(
-  collection: GeoJSONAreaCollection<CantonTerritoryProperties>,
-  simpleAnimals = false,
-): GeoJSONAreaCollection<AnimalAreaProperties> {
-  const features: GeoJSONAreaFeature<AnimalAreaProperties>[] = collection.features.map(
-    (feature) => {
-      const properties = feature.properties;
-      if (properties === null) {
-        throw new Error("Cannot assign animals to a territory without properties.");
-      }
-
-      const animals = getCantonAnimals(properties.cantonISO, simpleAnimals);
-
-      return {
-        ...feature,
-        properties: {
-          ...properties,
           animals: [...animals],
         },
       };

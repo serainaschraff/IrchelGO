@@ -1,59 +1,36 @@
-import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  findGeoJSONFeatureAtLocation,
-  getGeolocation,
-  isGeoJSONAreaCollection,
-  type GeoJSONAreaCollection,
-} from "./utils/geolocation";
 import { RedWalls } from "./components/RedWalls";
 import AnimalEncounter from "./components/AnimalEncounter";
 import AnimalGallery from "./components/AnimalGallery";
+import TroubleshootingPanel, {
+  type ExperienceMode,
+} from "./components/TroubleshootingPanel";
+import DebugPanel from "./components/DebugPanel";
+import WebXRDomOverlay from "./components/WebXRDomOverlay";
 import { Canvas } from "@react-three/fiber";
-import { createXRStore, XR, XRDomOverlay } from "@react-three/xr";
+import { createXRStore, XR } from "@react-three/xr";
 import {
   setEightWallEncounterAnimal,
   startEightWall,
   stopEightWall,
 } from "./utils/eightWall";
-import { checkMotionSensorAccess } from "./utils/motionSensors";
 import {
   chooseRandomAnimal,
-  distanceBetweenLocations,
   encounterRules,
-  getAnimalDefinition,
   type AnimalId,
 } from "./utils/animals";
-import { summarizeDebugEvents } from "./utils/debugLog";
 import { requestCameraAccess } from "./utils/camera";
 import {
   getARStartMode,
   getAppFlags,
 } from "./utils/runtimeOptions";
 import {
-  assignMapAnimalsToTerritories,
-  getTerritoryLocationStatus,
-  isMapTerritoryProperties,
-  type AnimalAreaProperties,
-} from "./utils/territories";
-import {
   buildSurveyUrl,
-  getSurveyAreaForSource,
   type SurveyARMode,
   type SurveyArea,
   type SurveySession,
 } from "./utils/survey";
-
-const xrStore = createXRStore({
-  offerSession: false,
-  anchors: false,
-  handTracking: false,
-  layers: false,
-  meshDetection: false,
-  domOverlay: true,
-  planeDetection: true,
-  hitTest: true,
-});
+import { useTerritoryTracking } from "./hooks/useTerritoryTracking";
 
 const {
   debug: debugEnabled,
@@ -66,86 +43,51 @@ const moveOnDistanceMeters = outsideModeEnabled
   ? 25
   : encounterRules.moveOnDistanceMeters;
 
-function WebXRDomOverlay({
-  troubleshootingOpen,
-  onToggleTroubleshooting,
-  troubleshootingPanel,
-  onStopAR,
-}: {
-  troubleshootingOpen: boolean;
-  onToggleTroubleshooting: () => void;
-  troubleshootingPanel: ReactNode;
-  onStopAR: () => void;
-}) {
-  return (
-    <XRDomOverlay>
-      <div className="xr-dom-overlay">
-        <header className="ar-header">
-          <h1 className="ar-title">Irchel Go</h1>
-          <button
-            className="stop-ar-button"
-            type="button"
-            onClick={onStopAR}
-          >
-            Stop AR
-          </button>
-        </header>
-        <div className="troubleshooting">
-          <button
-            className="troubleshooting-toggle"
-            type="button"
-            aria-expanded={troubleshootingOpen}
-            aria-controls="troubleshooting-panel"
-            onClick={onToggleTroubleshooting}
-          >
-            {troubleshootingOpen ? "Close Help" : "Help"}
-          </button>
-          {troubleshootingPanel}
-        </div>
-      </div>
-    </XRDomOverlay>
-  );
-}
+type CameraPermissionResult =
+  | { ok: true }
+  | { ok: false; error: unknown };
+
+const xrStore = createXRStore({
+  offerSession: false,
+  anchors: false,
+  handTracking: false,
+  layers: false,
+  meshDetection: false,
+  domOverlay: true,
+  planeDetection: true,
+  hitTest: true,
+});
 
 export default function App() {
     const eightWallCanvasRef = useRef<HTMLCanvasElement>(null);
     const activeXRSessionRef = useRef<XRSession | null>(null);
+    const eightWallStartAttemptRef = useRef(0);
+    const eightWallStartingRef = useRef(false);
     const [xrError, setXrError] = useState<string | null>(null);
     const [xrSupported, setXrSupported] = useState<boolean | null>(null);
-    const [experienceMode, setExperienceMode] = useState<"idle" | "webxr" | "eightwall">("idle");
+    const [experienceMode, setExperienceMode] =
+      useState<ExperienceMode>("idle");
     const [startupPermissionsSettled, setStartupPermissionsSettled] = useState(false);
     const [cameraAccessStatus, setCameraAccessStatus] = useState(
       "Camera access will be requested shortly.",
     );
-    const cameraPromptedRef = useRef(false);
-    const [motionSensorStatus, setMotionSensorStatus] = useState(
-      "Motion sensor access has not been checked.",
-    );
-    const [checkingMotionSensors, setCheckingMotionSensors] = useState(false);
+    const cameraAccessRequestRef =
+      useRef<Promise<CameraPermissionResult> | null>(null);
     const [selectedAnimalId, setSelectedAnimalId] = useState<AnimalId | null>(null);
     const [currentAnimalId, setCurrentAnimalId] = useState<AnimalId | null>(null);
     const [completedSurveySession, setCompletedSurveySession] =
       useState<SurveySession | null>(null);
     const [previousEncounters, setPreviousEncounters] = useState<AnimalId[]>([]);
     const [encounterNumber, setEncounterNumber] = useState(0);
-    const [locationStatus, setLocationStatus] = useState("Loading animal areas...");
-    const [locationRetryCount, setLocationRetryCount] = useState(0);
     const [planeUseStatus, setPlaneUseStatus] = useState<"confirmed" | "estimated" | null>(null);
     const [troubleshootingOpen, setTroubleshootingOpen] = useState(false);
-    const [availableFlagsOpen, setAvailableFlagsOpen] = useState(false);
     const [debugEvents, setDebugEvents] = useState<string[]>([]);
     const selectedAnimalIdRef = useRef<AnimalId | null>(null);
     const currentAnimalIdRef = useRef<AnimalId | null>(null);
     const encounterNumberRef = useRef(0);
     const previousEncountersRef = useRef<AnimalId[]>([]);
     const isArActiveRef = useRef(false);
-    const animalPoolRef = useRef<readonly AnimalId[]>([]);
-    const currentAreaIdRef = useRef<string | null>(null);
-    const latestPlayerPosition = useRef<GeolocationCoordinates | null>(null);
-    const lastEncounterPosition = useRef<GeolocationCoordinates | null>(null);
     const lastEightWallStatusRef = useRef<string | null>(null);
-    const lastGpsDebugAreaRef = useRef<string | null>(null);
-    const currentSurveyAreaRef = useRef<SurveyArea | null>(null);
     const selectedSurveyAreaRef = useRef<SurveyArea | null>(null);
     const activeSurveySessionRef = useRef<{
       arMode: SurveyARMode;
@@ -182,7 +124,11 @@ export default function App() {
       setSelectedAnimalId(null);
     }
 
-    function confirmAnimalPlacement(animalId: AnimalId, placedEncounterNumber: number) {
+    // Count encounters only after the AR runtime confirms placement.
+    function confirmAnimalPlacement(
+      animalId: AnimalId,
+      placedEncounterNumber: number,
+    ) {
       if (
         !isArActiveRef.current ||
         selectedAnimalIdRef.current !== animalId ||
@@ -220,6 +166,7 @@ export default function App() {
       selectedSurveyAreaRef.current = null;
     }
 
+    // Select from the current territory and reset the placement status.
     function startRandomEncounter() {
       if (!isArActiveRef.current) return;
       const animals = animalPoolRef.current;
@@ -233,12 +180,13 @@ export default function App() {
       setSelectedAnimalId(animal.id);
       encounterNumberRef.current += 1;
       setEncounterNumber(encounterNumberRef.current);
-      lastEncounterPosition.current = latestPlayerPosition.current;
+      markEncounterStarted();
     }
 
     function finishARSession() {
       recordDebugEvent("AR: session closed; encounter state cleared.");
       isArActiveRef.current = false;
+      eightWallStartingRef.current = false;
       activeXRSessionRef.current = null;
       const activeSurveySession = activeSurveySessionRef.current;
       if (activeSurveySession) {
@@ -253,11 +201,37 @@ export default function App() {
       archiveCurrentEncounter();
       clearSelectedAnimal();
       currentSurveyAreaRef.current = null;
-      lastEncounterPosition.current = null;
+      clearEncounterPosition();
       setPlaneUseStatus(null);
       setXrError(null);
       setExperienceMode("idle");
     }
+
+    const territoryTracking = useTerritoryTracking({
+      enabled: !animalGalleryEnabled,
+      simpleAnimalsEnabled,
+      moveOnDistanceMeters,
+      isArActiveRef,
+      selectedAnimalIdRef,
+      onEncounterNeeded: startRandomEncounter,
+      onTerritoryChanged: () => {
+        archiveCurrentEncounter();
+        startRandomEncounter();
+      },
+      onTerritoryExited: () => {
+        archiveCurrentEncounter();
+        clearSelectedAnimal();
+      },
+      onDebugEvent: recordDebugEvent,
+    });
+    const {
+      animalPoolRef,
+      clearEncounterPosition,
+      currentSurveyAreaRef,
+      locationStatus,
+      markEncounterStarted,
+      retryLocationAccess,
+    } = territoryTracking;
 
     useEffect(() => {
         if (animalGalleryEnabled) return;
@@ -289,172 +263,33 @@ export default function App() {
     }, []);
 
     useEffect(() => {
-        if (animalGalleryEnabled) return;
-        const controller = new AbortController();
-        let watchId: number | undefined;
-        let cancelled = false;
-        let loadTimedOut = false;
-        const loadTimeoutId = window.setTimeout(() => {
-          loadTimedOut = true;
-          controller.abort();
-          setLocationStatus("Timed out while loading animal areas.");
-        }, 15000);
-
-        async function loadAreasAndWatchLocation() {
-          try {
-            const response = await fetch(
-              `${import.meta.env.BASE_URL}data/map.geojson`,
-              {
-              signal: controller.signal,
-              },
-            );
-            if (!response.ok) {
-              throw new Error(`Could not load animal areas (${response.status}).`);
-            }
-
-            const rawData: unknown = await response.json();
-            if (!isGeoJSONAreaCollection(rawData, isMapTerritoryProperties)) {
-              throw new Error("The animal map is not a valid GeoJSON FeatureCollection.");
-            }
-            const data: GeoJSONAreaCollection<AnimalAreaProperties> =
-              assignMapAnimalsToTerritories(rawData, simpleAnimalsEnabled);
-
-            if (controller.signal.aborted) return;
-
-            setLocationStatus("Animal areas loaded. Waiting for a GPS position...");
-            const geolocation = getGeolocation();
-            watchId = geolocation.watchPosition(
-              ({ coords }) => {
-                const feature = findGeoJSONFeatureAtLocation(data, coords);
-                latestPlayerPosition.current = coords;
-
-                if (!feature?.properties) {
-                  if (debugEnabled && lastGpsDebugAreaRef.current !== "outside") {
-                    lastGpsDebugAreaRef.current = "outside";
-                    recordDebugEvent(
-                      `GPS: outside all animal areas; accuracy=${Math.round(coords.accuracy)}m`,
-                    );
-                  }
-                  if (currentAreaIdRef.current !== null) {
-                    currentAreaIdRef.current = null;
-                    animalPoolRef.current = [];
-                    currentSurveyAreaRef.current = null;
-                    lastEncounterPosition.current = null;
-                    archiveCurrentEncounter();
-                    clearSelectedAnimal();
-                  }
-                  setLocationStatus(
-                    `Location acquired (±${Math.round(coords.accuracy)} m). You are not in an animal area.`,
-                  );
-                  return;
-                }
-
-                const { areaId, areaName, animals } = feature.properties;
-                currentSurveyAreaRef.current = feature.properties.source
-                  ? getSurveyAreaForSource(feature.properties.source)
-                  : null;
-                if (debugEnabled && lastGpsDebugAreaRef.current !== areaId) {
-                  lastGpsDebugAreaRef.current = areaId;
-                  recordDebugEvent(
-                    `GPS: area=${areaName} (${areaId}), canton=${feature.properties.cantonISO ?? "unknown"}, ` +
-                      `accuracy=${Math.round(coords.accuracy)}m, animalPool=${animals.join(",")}`,
-                  );
-                }
-                if (currentAreaIdRef.current !== areaId) {
-                  currentAreaIdRef.current = areaId;
-                  animalPoolRef.current = animals;
-                  if (isArActiveRef.current) {
-                    archiveCurrentEncounter();
-                    startRandomEncounter();
-                  }
-                } else if (
-                  isArActiveRef.current &&
-                  (selectedAnimalIdRef.current === null ||
-                    (lastEncounterPosition.current !== null &&
-                    distanceBetweenLocations(lastEncounterPosition.current, coords) >=
-                      moveOnDistanceMeters))
-                ) {
-                  startRandomEncounter();
-                }
-
-                setLocationStatus(
-                  getTerritoryLocationStatus(
-                    areaName,
-                    feature.properties.source,
-                    coords.accuracy,
-                  ),
-                );
-              },
-              (error) => {
-                console.error("Could not get player location:", error);
-                if (error.code === 1) {
-                  recordDebugEvent("GPS: location permission was denied.");
-                  currentAreaIdRef.current = null;
-                  animalPoolRef.current = [];
-                  lastEncounterPosition.current = null;
-                  archiveCurrentEncounter();
-                  clearSelectedAnimal();
-                  setLocationStatus(
-                    "Location permission was denied. Allow access in browser settings, then request access again here.",
-                  );
-                } else if (error.code === 2) {
-                  setLocationStatus("The device cannot determine a location right now. Check device location services.");
-                } else if (error.code === 3) {
-                  setLocationStatus("Still waiting for a GPS fix. Keep the app open; Android may need more time or a clearer view of the sky.");
-                } else {
-                  setLocationStatus(`Could not get player location: ${error.message}`);
-                }
-              },
-              { enableHighAccuracy: true, maximumAge: 0, timeout: 120000 },
-            );
-          } catch (error) {
-            if (controller.signal.aborted && !loadTimedOut) return;
-            console.error("Could not initialize location-based animal matching:", error);
-            setLocationStatus(
-              loadTimedOut
-                ? "Timed out while loading animal areas."
-                : `Could not initialize location-based animal matching: ${String(error)}`,
-            );
-          } finally {
-            window.clearTimeout(loadTimeoutId);
-          }
-        }
-
-        const permissionDelayId = window.setTimeout(() => {
-          if (!cameraPromptedRef.current) {
-            cameraPromptedRef.current = true;
-            setCameraAccessStatus("Requesting camera access...");
-            void requestCameraAccess().then(
-              () => {
-                if (!cancelled) {
-                  setCameraAccessStatus("Camera access is available.");
-                  setStartupPermissionsSettled(true);
-                }
-              },
-              (error: unknown) => {
-                console.error("Could not request camera access:", error);
-                if (!cancelled) {
-                  setCameraAccessStatus(
-                    `Camera access is unavailable: ${String(error)}`,
-                  );
-                  setStartupPermissionsSettled(true);
-                }
-              },
+      if (animalGalleryEnabled) return;
+      let cancelled = false;
+      const permissionDelayId = window.setTimeout(() => {
+        setCameraAccessStatus("Requesting camera access...");
+        cameraAccessRequestRef.current ??= requestCameraAccess().then(
+          () => ({ ok: true as const }),
+          (error: unknown) => ({ ok: false as const, error }),
+        );
+        void cameraAccessRequestRef.current.then((result) => {
+          if (cancelled) return;
+          if (result.ok) {
+            setCameraAccessStatus("Camera access is available.");
+          } else {
+            console.error("Could not request camera access:", result.error);
+            setCameraAccessStatus(
+              `Camera access is unavailable: ${String(result.error)}`,
             );
           }
-          void loadAreasAndWatchLocation();
-        }, 2000);
+          setStartupPermissionsSettled(true);
+        });
+      }, 2000);
 
-        return () => {
-          cancelled = true;
-          controller.abort();
-          window.clearTimeout(permissionDelayId);
-          window.clearTimeout(loadTimeoutId);
-          if (watchId !== undefined) {
-            getGeolocation().clearWatch(watchId);
-          }
-        };
-    }, [locationRetryCount, recordDebugEvent]);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(permissionDelayId);
+      };
+    }, []);
 
     function retryCameraAccess() {
       setCameraAccessStatus("Requesting camera access...");
@@ -465,11 +300,6 @@ export default function App() {
           setCameraAccessStatus(`Camera access is unavailable: ${String(error)}`);
         },
       );
-    }
-
-    function retryLocationAccess() {
-      setLocationStatus("Requesting location access...");
-      setLocationRetryCount((count) => count + 1);
     }
 
     async function startARSession() {
@@ -528,6 +358,8 @@ export default function App() {
     }
 
     async function start8thWallSession() {
+      const startAttempt = ++eightWallStartAttemptRef.current;
+      eightWallStartingRef.current = true;
       recordDebugEvent("8th Wall: start requested.");
       setPlaneUseStatus(null);
       lastEightWallStatusRef.current = null;
@@ -537,8 +369,10 @@ export default function App() {
       await new Promise<void>((resolve) => {
         window.requestAnimationFrame(() => resolve());
       });
+      if (startAttempt !== eightWallStartAttemptRef.current) return;
       const canvas = eightWallCanvasRef.current;
       if (!canvas) {
+        eightWallStartingRef.current = false;
         recordDebugEvent("8th Wall: camera canvas was not available.");
         cancelSurveySession();
         finishARSession();
@@ -548,11 +382,12 @@ export default function App() {
       beginSurveySession("8thWall");
       startRandomEncounter();
       try {
-        await startEightWall({
+        const started = await startEightWall({
           canvas,
           animalId: selectedAnimalIdRef.current,
           showDebug: debugEnabled,
           onStatus: (status) => {
+            if (startAttempt !== eightWallStartAttemptRef.current) return;
             if (
               status.includes("Experimental plane estimated from") &&
               status.includes("animal placed")
@@ -567,6 +402,7 @@ export default function App() {
             }
           },
           onRuntimeError: (message) => {
+            if (startAttempt !== eightWallStartAttemptRef.current) return;
             recordDebugEvent(`8th Wall: runtime error: ${message}`);
             if (message.toLowerCase().includes("could not access the camera")) {
               setCameraAccessStatus("Camera permission was denied or blocked.");
@@ -579,7 +415,15 @@ export default function App() {
           onPlaced: confirmAnimalPlacement,
           encounterNumber: encounterNumberRef.current,
         });
+        if (startAttempt !== eightWallStartAttemptRef.current) return;
+        eightWallStartingRef.current = false;
+        if (!started) {
+          cancelSurveySession();
+          finishARSession();
+        }
       } catch (error) {
+        if (startAttempt !== eightWallStartAttemptRef.current) return;
+        eightWallStartingRef.current = false;
         cancelSurveySession();
         recordDebugEvent(`8th Wall: startup failed: ${String(error)}`);
         console.error("Failed to start 8th Wall AR:", error);
@@ -619,30 +463,11 @@ export default function App() {
 
       if (experienceMode === "eightwall") {
         recordDebugEvent("8th Wall: Stop AR requested.");
+        eightWallStartAttemptRef.current += 1;
+        if (eightWallStartingRef.current) cancelSurveySession();
+        eightWallStartingRef.current = false;
         stopEightWall();
         finishARSession();
-      }
-    }
-
-    async function checkMotionSensors() {
-      setCheckingMotionSensors(true);
-      setMotionSensorStatus("Checking sensor APIs, permissions, and events...");
-      try {
-        setMotionSensorStatus(await checkMotionSensorAccess());
-      } catch (error) {
-        console.error("Could not check motion sensor access:", error);
-        setMotionSensorStatus(`Motion sensor check failed: ${String(error)}`);
-      } finally {
-        setCheckingMotionSensors(false);
-      }
-    }
-
-    async function copyDebugLog() {
-      try {
-        await navigator.clipboard.writeText(summarizeDebugEvents(debugEvents).reverse().join("\n"));
-        recordDebugEvent("Debug log copied to clipboard.");
-      } catch (error) {
-        recordDebugEvent(`Could not copy debug log: ${String(error)}`);
       }
     }
 
@@ -655,155 +480,21 @@ export default function App() {
       if (startMode === "webxr") void startARSession();
     }
 
-    const arPathStatus = forceEightWallEnabled
-      ? "AR path: forced 8th Wall mode is enabled."
-      : experienceMode === "webxr"
-        ? "AR path: WebXR (primary) is active."
-        : experienceMode === "eightwall"
-          ? "AR path: 8th Wall (fallback) is active or starting."
-          : xrSupported === null
-            ? "AR path: checking WebXR support..."
-            : xrSupported
-              ? xrError
-                ? "AR path: WebXR primary failed; 8th Wall fallback is available."
-                : "AR path: WebXR primary available; 8th Wall fallback available."
-              : "AR path: WebXR unavailable; 8th Wall fallback available.";
-
-    const currentAnimalName = experienceMode !== "idle" && currentAnimalId
-      ? getAnimalDefinition(currentAnimalId).name
-      : null;
-    const troubleshootingPanel = troubleshootingOpen ? (
-      <section
-        id="troubleshooting-panel"
-        className="troubleshooting-panel"
-        aria-label="Troubleshooting information"
-      >
-        <h2>Need help?</h2>
-        <h3>What is happening?</h3>
-        <p>
-          {experienceMode === "webxr"
-            ? "WebXR is being used."
-            : experienceMode === "eightwall"
-              ? "8th Wall is being used."
-              : "AR has not started yet."}
-        </p>
-        <p>
-          {planeUseStatus === "confirmed"
-            ? "A confirmed surface is being used."
-            : planeUseStatus === "estimated"
-              ? "An estimated surface is being used."
-              : "No suitable surface has been detected at the moment."}
-        </p>
-        <h3>Location</h3>
-        <p>{locationStatus}</p>
-        {locationStatus.toLowerCase().includes("permission was denied") ? (
-          <button
-            className="permission-retry-button"
-            type="button"
-            onClick={retryLocationAccess}
-          >
-            Request location access again
-          </button>
-        ) : null}
-        {cameraAccessStatus.toLowerCase().includes("unavailable") ||
-        cameraAccessStatus.toLowerCase().includes("denied") ? (
-          <>
-            <h3>Camera access</h3>
-            <p>{cameraAccessStatus}</p>
-            {experienceMode === "idle" ? (
-              <button
-                className="permission-retry-button"
-                type="button"
-                onClick={retryCameraAccess}
-              >
-                Request camera access again
-              </button>
-            ) : null}
-          </>
-        ) : null}
-        {currentAnimalName ? (
-          <>
-            <h3>Current encounter</h3>
-            <p>{currentAnimalName}</p>
-          </>
-        ) : null}
-        <h3>Previous encounters</h3>
-        {previousEncounters.length > 0 ? (
-          <ul>
-            {[...previousEncounters].reverse().map((animalId, index) => (
-              <li key={`${animalId}-${index}`}>
-                {getAnimalDefinition(animalId).name}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>No previous encounters yet.</p>
-        )}
-        {xrError ? (
-          <>
-            <h3>AR issue</h3>
-            <p role="status">{xrError}</p>
-          </>
-        ) : null}
-        <h3>How the experience works</h3>
-        <ul>
-          {experienceMode === "idle" ? (
-            <li>AR starts after you tap Start Game.</li>
-          ) : null}
-          <li>Allow location and camera access when prompted. Keep the camera aimed at a well-lit, textured surface while tracking starts.</li>
-          <li>
-            Entering an animal territory starts an animal encounter. Walking
-            at least {moveOnDistanceMeters} m starts another.
-          </li>
-          <li>
-            After {Math.round(
-              (encounterRules.cameraTurnThresholdRadians * 180) / Math.PI,
-            )}° camera turn and a{" "}
-            {encounterRules.cameraTurnCooldownMs / 1000}-second cooldown,
-            there is a{" "}
-            {Math.round(encounterRules.cameraTurnChance * 100)}% chance of
-            another encounter.
-          </li>
-        </ul>
-        {experienceMode === "eightwall" ? (
-          <>
-            <h3>8th Wall license</h3>
-            <p>
-              <a
-                href={`${import.meta.env.BASE_URL}xr-runtime/LICENSE`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                8th Wall XR Engine by Niantic Spatial — license and warranty disclaimer
-              </a>
-            </p>
-          </>
-        ) : null}
-      </section>
-    ) : null;
-
-    /*
-     * Screen-space camera fallback, intentionally disabled while WebXR and
-     * 8th Wall are being tested. Restore this if both AR paths fail:
-     *
-     * const [fallbackPosition, setFallbackPosition] =
-     *   useState<[number, number] | null>(null);
-     * <div onPointerDown={placeFallbackAnimal}>
-     * function placeFallbackAnimal(event: PointerEvent<HTMLDivElement>) {
-     *   if (!(event.target instanceof HTMLCanvasElement)) return;
-     *   const bounds = event.currentTarget.getBoundingClientRect();
-     *   setFallbackPosition([
-     *     (event.clientX - bounds.left) / bounds.width,
-     *     (event.clientY - bounds.top) / bounds.height,
-     *   ]);
-     * }
-     * Restore a camera preview using startCamera() and:
-     * {fallbackPosition && (
-     *   <CameraFallbackAnimal animalId={currentAnimalId} screenPosition={fallbackPosition} />
-     * )}
-     * </div>
-     * This is only screen-relative placement; it is not world-locked.
-     */
+    const troubleshootingPanel = (
+      <TroubleshootingPanel
+        open={troubleshootingOpen}
+        experienceMode={experienceMode}
+        planeUseStatus={planeUseStatus}
+        locationStatus={locationStatus}
+        onRetryLocation={retryLocationAccess}
+        cameraAccessStatus={cameraAccessStatus}
+        onRetryCamera={retryCameraAccess}
+        currentAnimalId={currentAnimalId}
+        previousEncounters={previousEncounters}
+        xrError={xrError}
+        moveOnDistanceMeters={moveOnDistanceMeters}
+      />
+    );
 
   if (animalGalleryEnabled) {
     return (
@@ -952,93 +643,15 @@ export default function App() {
         </div>
       ) : null}
       {debugEnabled ? (
-        <p
-          role="status"
-          aria-live="polite"
-          className="debug-path-status"
-        >
-          {arPathStatus}
-        </p>
-      ) : null}
-      {debugEnabled ? (
-        <section className="debug-log-panel" aria-label="AR debug log">
-          <div className="debug-log-header">
-            <strong>AR debug log</strong>
-            <button
-              type="button"
-              aria-expanded={availableFlagsOpen}
-              onClick={() => setAvailableFlagsOpen((open) => !open)}
-            >
-              {availableFlagsOpen ? "Hide flags" : "Show flags"}
-            </button>
-            <button type="button" onClick={() => void copyDebugLog()}>
-              Copy log
-            </button>
-          </div>
-          {availableFlagsOpen ? (
-            <ul className="available-flags">
-              <li><code>?debug=1</code> — show diagnostics.</li>
-              <li><code>?force8thwall=1</code> — start 8th Wall directly.</li>
-              <li><code>?outside=1</code> — use a 25 m move-on distance.</li>
-              <li><code>?animal=1</code> — browse and spin through the animals without AR or location access; choose Simple for procedural animals or Final for registered GLB files.</li>
-              <li><code>?simple=1</code> — use the simple animal roster.</li>
-              <li>Flags can be combined, for example <code>?debug=1&amp;simple=1</code>.</li>
-            </ul>
-          ) : null}
-          <pre aria-live="polite">
-            {debugEvents.length > 0
-              ? summarizeDebugEvents(debugEvents).reverse().join("\n")
-              : "Debug events will appear here. During immersive AR, the browser may hide page UI; diagnostics are also written to the browser console."}
-          </pre>
-        </section>
-      ) : null}
-      {experienceMode === "idle" ? (
-        <>
-          {debugEnabled ? (
-            <div className="debug-sensor-panel">
-              <button
-                type="button"
-                onClick={() => void checkMotionSensors()}
-                disabled={checkingMotionSensors}
-              >
-                {checkingMotionSensors
-                  ? "Checking motion sensors..."
-                  : "Check motion sensor access"}
-              </button>
-              <p role="status" aria-live="polite">
-                {motionSensorStatus}
-              </p>
-            </div>
-          ) : null}
-        </>
-      ) : null}
-      {debugEnabled && xrError && (
-        <p role="alert" style={{ position: "absolute", top: "92px", right: "20px", zIndex: 2, color: "white" }}>
-          {xrError}
-        </p>
-      )}
-      {debugEnabled ? (
-        <p
-          aria-live="polite"
-          className="location-status"
-        >
-          {locationStatus}
-        </p>
-      ) : null}
-      {experienceMode === "eightwall" ? (
-        <>
-          {debugEnabled ? (
-            <div
-              aria-label="Hit-test marker color legend"
-              className="debug-hit-legend"
-            >
-              <span style={{ color: "#00ff66" }}>●</span> detected surface{" "}
-              <span style={{ color: "#ffcc00" }}>●</span> estimated surface{" "}
-              <span style={{ color: "#00ccff" }}>●</span> feature point{" "}
-              <span style={{ color: "#ff00ff" }}>●</span> other hit
-            </div>
-          ) : null}
-        </>
+        <DebugPanel
+          experienceMode={experienceMode}
+          forceEightWallEnabled={forceEightWallEnabled}
+          xrSupported={xrSupported}
+          xrError={xrError}
+          events={debugEvents}
+          locationStatus={locationStatus}
+          onRecordDebugEvent={recordDebugEvent}
+        />
       ) : null}
     </div>
   );

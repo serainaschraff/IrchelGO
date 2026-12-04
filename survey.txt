@@ -1,3 +1,10 @@
+ Autofilled by URL
+ - Which type of AR did you use? (WebXR, 8thWall)
+ - Which map did you use? (Irchel, Bulach, CH, DE)
+ - How many animals did you encounter?
+    - Overall
+    - Unique
+
 Visual Integration & Realism
 - How stable did the animals appear? (Where there any glitches?)
 - Was the animals' size adequate?
@@ -12,7 +19,6 @@ Location Relevance & Sense of Discovery
 Usability & Technology (UX / Performance)
 - How smoothly did the website run (e.g., loading times, lag, environment detection)?
 - How quickly and reliably did the animal appear?
-- Does your phone support WebXR or 8th Wall?
 
 Open-ended questions
 - What did you like most about the animals or the experience overall?

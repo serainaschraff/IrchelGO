@@ -99,13 +99,6 @@ export function getAnimalDefinition(animalId: AnimalId): AnimalDefinition {
   return definition;
 }
 
-export function isAnimalId(value: unknown): value is AnimalId {
-  return (
-    typeof value === "string" &&
-    animalRegistry.some((animal) => animal.id === value)
-  );
-}
-
 export function chooseRandomAnimal(
   animals: readonly AnimalId[],
 ): AnimalDefinition {

@@ -111,6 +111,7 @@ declare global {
 }
 
 let runtimePromise: Promise<ReadyEightWallApi> | null = null;
+let startGeneration = 0;
 let pipelineInstalled = false;
 let activeScene: Scene | null = null;
 let activeCamera: Camera | null = null;
@@ -784,7 +785,8 @@ export async function startEightWall({
   onEncounter,
   onPlaced,
   encounterNumber,
-}: StartEightWallOptions) {
+}: StartEightWallOptions): Promise<boolean> {
+  const generation = ++startGeneration;
   onStatusChange = onStatus;
   onError = onRuntimeError;
   activeAnimalId = animalId;
@@ -795,7 +797,15 @@ export async function startEightWall({
   cameraPanState.lastAttemptAt = 0;
   debugEnabled = showDebug;
 
-  const api = await loadRuntime();
+  let api: ReadyEightWallApi;
+  try {
+    api = await loadRuntime();
+  } catch (error) {
+    if (generation !== startGeneration) return false;
+    throw error;
+  }
+  if (generation !== startGeneration) return false;
+
   window.THREE = THREE;
   installPipeline(api);
   api.XrController.configure({ disableWorldTracking: false });
@@ -808,6 +818,7 @@ export async function startEightWall({
     canvas,
     allowedDevices: api.XrConfig.device().MOBILE,
   });
+  return true;
 }
 
 export function setEightWallEncounterAnimal(
@@ -823,6 +834,7 @@ export function setEightWallEncounterAnimal(
 }
 
 export function stopEightWall() {
+  startGeneration += 1;
   if (window.XR8) window.XR8.stop();
   window.removeEventListener("resize", resizeEightWallCanvas);
   window.removeEventListener("orientationchange", resizeEightWallCanvas);

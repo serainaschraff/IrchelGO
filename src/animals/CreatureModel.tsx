@@ -8,7 +8,6 @@ import {
   Float32BufferAttribute,
   Mesh,
   MeshStandardMaterial,
-  OctahedronGeometry,
   SphereGeometry,
   TorusGeometry,
   TubeGeometry,
@@ -192,7 +191,6 @@ function addLegs(
   parent: Group,
   color: string,
   width: number,
-  length: number,
   zFront = 0.27,
   zBack = -0.3,
 ) {
@@ -472,7 +470,7 @@ function addCreature(
     addCone(group, accent, [0, 1.07, 0.54], 0.04, 0.045, [Math.PI / 2, 0, 0]);
     addTube(group, accent, [[0, 0.77, -0.38], [0.14, 0.95, -0.65], [0.24, 1.14, -0.66]], 0.045);
     addSphere(group, accent, [0.24, 1.14, -0.66], [0.03, 0.03, 0.035]);
-    addLegs(group, body, 0.2, 0.34);
+    addLegs(group, body, 0.2);
     addEyes(group, 1.2, 0.51, 0.12);
     return;
   }
@@ -627,7 +625,7 @@ function addCreature(
         const ear = addSphere(group, body, [side * 0.28, 1.3, 0.2], [0.055, 0.14, 0.045]);
         ear.rotation.z = -side * 0.48;
       }
-      addLegs(group, detail, 0.23, 0.33);
+      addLegs(group, detail, 0.23);
       break;
     case "wolf":
       addCone(group, body, [-0.17, 1.43, 0.18], 0.13, 0.34, [0, 0, 0.12]);
@@ -642,7 +640,7 @@ function addCreature(
       }
       addTube(group, body, [[0, 0.7, -0.35], [0, 0.56, -0.62], [0, 0.48, -0.84], [0, 0.57, -1.02]], 0.09);
       addSphere(group, accent, [0, 0.57, -1.02], [0.065, 0.06, 0.085]);
-      addLegs(group, body, 0.22, 0.36);
+      addLegs(group, body, 0.22);
       break;
     case "pig":
       addSphere(group, body, [0, 1.08, 0.62], [0.15, 0.11, 0.11]);
@@ -669,7 +667,7 @@ function addCreature(
       addSphere(group, detail, [0, 1.04, 0.69], [0.08, 0.06, 0.055]);
       addTube(group, body, [[0.1, 0.7, -0.4], [0.24, 0.67, -0.64], [0.28, 0.81, -0.72]], 0.035);
       addSphere(group, accent, [0.29, 0.83, -0.74], [0.08, 0.11, 0.08]);
-      addLegs(group, body, 0.24, 0.37);
+      addLegs(group, body, 0.24);
       break;
   }
 

@@ -7,7 +7,7 @@ IrchelGO is a Vite + React + TypeScript mobile AR experience for the University 
 ## Runtime architecture
 
 - `src/main.tsx` bootstraps the React app and mounts `App`.
-- `src/App.tsx` owns the full-screen layout, location matching, encounter history, and AR mode selection.
+- `src/App.tsx` coordinates AR sessions, encounter history, and the full-screen layout. `src/hooks/useTerritoryTracking.ts` loads the territory map and watches GPS; Help, diagnostics, and WebXR overlay UI live in focused components under `src/components/`.
 - WebXR uses React Three Fiber's `Canvas`, `@react-three/xr`, and `src/components/AnimalEncounter.tsx` for horizontal-plane hit testing and placement.
 - `src/components/RedWalls.tsx` visualizes wall planes detected through WebXR.
 - `src/utils/eightWall.ts` lazily loads the 8th Wall runtime and runs its separate Three.js camera/tracking pipeline. Do not run WebXR and 8th Wall camera pipelines concurrently; stop 8th Wall when leaving that mode.
@@ -30,7 +30,7 @@ Changes to camera, tracking, plane detection, or placement should be validated o
 
 `public/data/map.geojson` is the only territory dataset loaded by the app. Each feature has an `area`, a unique `fid`, and a `source` identifying Irchel, Bülach, Switzerland, or Germany. The standalone map files remain as source datasets, but runtime map selection flags are no longer used.
 
-Irchel and Bülach encounters use the animal assignment configured for their `area`. Germany and Switzerland use a random animal from the active roster for every encounter. The active roster is final animals by default and the simple roster with `?simple=1`. For Switzerland only, `?simple=1` instead uses the existing per-canton simple assignments keyed by English canton name. The Swiss canton boundaries in `public/data/switzerland.geojson` and `public/data/animal-areas.geojson` originate from the geoBoundaries `gbOpen CHE ADM1 2022` dataset sourced from swisstopo; attribution refers to [swisstopo's geodata terms](https://www.swisstopo.admin.ch/en/home/meta/conditions/geodata/ogd.html).
+Irchel and Bülach encounters use the animal assignment configured for their `area`. Germany and Switzerland use a random animal from the active roster for every encounter. The active roster is final animals by default and the simple roster with `?simple=1`. For Switzerland only, `?simple=1` instead uses the existing per-canton simple assignments keyed by English canton name. The Swiss canton boundaries included in `public/data/map.geojson` originate from the geoBoundaries `gbOpen CHE ADM1 2022` dataset sourced from swisstopo; attribution refers to [swisstopo's geodata terms](https://www.swisstopo.admin.ch/en/home/meta/conditions/geodata/ogd.html).
 
 Irchel area assignments used by the main game:
 
@@ -59,7 +59,7 @@ To add or replace an encounter variant:
 
 All variants of a species share the procedural geometry in `src/animals/CreatureModel.tsx`; colorways and names are defined in the species module. Keep species-defining anatomy visible at the gallery's viewing scale, and extend `tests/utils/animals.test.ts` when adding or redesigning a model. These tests check generated Three.js geometry, not rendered visual fidelity or biological accuracy, so inspect significant shape changes in the `?animal=1` gallery as well.
 
-Final animal GLBs are stored directly in `public/models/` and use Meshopt geometry compression, 1K WebP textures, and a 50% mesh simplification target. This lossy profile reduced the 13 models from about 1,300 MiB to about 103 MiB (92% smaller); inspect animals visually before publishing. All models are static meshes with no skins. The hedgehog is a static bake of its default pose. The app loads models through Three.js's Meshopt decoder. GLB models are normalized to 1.4 m tall, centered horizontally, and grounded using their measured mesh bounds before placement. Definitions are registered in `src/animals/finalAnimals.ts` and render in both WebXR and 8th Wall; add their IDs to the relevant area assignments in `src/utils/territories.ts` to make them eligible in gameplay.
+Final animal GLBs are stored directly in `public/models/` and use Meshopt geometry compression, 1K WebP textures, and a 50% mesh simplification target. This lossy profile reduced the 13 models from about 1,300 MiB to about 103 MiB (92% smaller); inspect animals visually before publishing. All models are static meshes with no skins. The hedgehog is a static bake of its default pose. The app loads models through Three.js's Meshopt decoder. GLB models are uniformly scaled so their longest bounding-box dimension is 1.4 m; Dragonfly is the exception, with its width normalized to 1.8 m. Models are centered horizontally and grounded using their measured mesh bounds before placement. Definitions are registered in `src/animals/finalAnimals.ts` and render in both WebXR and 8th Wall; add their IDs to the relevant area assignments in `src/utils/territories.ts` to make them eligible in gameplay.
 
 Reference pages consulted for the current model shapes:
 
@@ -100,7 +100,7 @@ The test suite covers animal registry, generated anatomy cues, and encounter log
 
 GitHub Pages is configured for a project site at `/IrchelGO/` by `.github/workflows/deploy-pages.yml`. The workflow builds and publishes `dist`. Keep the app's base-path-aware data, welcome-art, and runtime URLs intact.
 
-Deploy the complete `dist` output, including the animal-area GeoJSON and `xr-runtime` files. Device camera, geolocation, and AR APIs require a secure context on deployed sites. Preserve the 8th Wall license and attribution.
+Deploy the complete `dist` output, including `data/map.geojson` and `xr-runtime` files. Device camera, geolocation, and AR APIs require a secure context on deployed sites. Preserve the 8th Wall license and attribution.
 
 ## Code conventions
 

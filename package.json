@@ -3,7 +3,6 @@
   "private": true,
   "version": "1.0.0",
   "description": "An immersive AR/VR experience of the University of Zurich's Irchel campus, built with React Three Fiber and Vite.",
-  "main": "index.js",
   "type": "module",
   "scripts": {
     "dev": "vite",

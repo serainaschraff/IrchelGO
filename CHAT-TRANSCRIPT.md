@@ -2030,3 +2030,122 @@ Yes. The GLBs in `dist/models/` are generated copies and do not need to be commi
 2. Added `No_1` as the total number of animals successfully placed during the session and `No_2` as the number of distinct animal IDs placed. The survey link includes both numeric values.
 
 Validation: the survey tests passed (6 tests), the production build passed with the existing large-chunk advisory, and `git diff --check` passed. Confirmed Git ignores `dist/models/Badger.glb` while the source models remain unaffected.
+
+## Turn 133
+
+### User
+
+1. is there a guideline for how big the animals should be for AR experiences? currently some of them seem a bit big.
+2. double check if the animal gets places just underneath the player or with some distance. check for both ARs.
+
+### Assistant
+
+1. There is no single AR size rule for animals; for believable AR, use species-appropriate real-world dimensions and adjust only for intentional artistic reasons. All final GLB animals currently share a fixed 1.4 m height normalization in [`src/utils/animalGLB.ts`](./src/utils/animalGLB.ts), so smaller species can indeed look much too large. For example, a hedgehog or dragonfly normalized to 1.4 m tall is not life-sized. This is a likely explanation for the oversized impression.
+2. Neither AR mode deliberately places an animal at the player’s feet. Both place it at a camera-directed surface hit and raise it by 5 mm. WebXR selects the first horizontal plane hit along its viewer hit-test results and has no software distance limit. 8th Wall samples around the center of the view and chooses a nearby-in-screen horizontal surface hit, also without a distance limit for confirmed surfaces. If no surface is confirmed, its estimated-plane fallback aims about 62% down the screen; the ray-plane intersection is limited to 0.5–8 m, with a nearby feature-point fallback when that intersection is unavailable. So placement is usually some distance in front, but can be close if the camera is aimed at the ground near the user.
+
+Code inspection cannot verify the perceived scale or placement quality on physical devices; device testing is needed for that.
+
+## Turn 134
+
+### User
+
+List all normalised dimentions for all animals
+
+### Assistant
+
+The final GLB animals are uniformly normalized to 1.400 m tall. Their dimensions below are the resulting bounding-box width × height × depth (X × Y × Z), rounded to 0.001 m:
+
+| Animal | Width × Height × Depth (m) |
+|---|---:|
+| Badger | 1.446 × 1.400 × 2.303 |
+| Bird | 1.142 × 1.400 × 1.080 |
+| Boar | 0.902 × 1.400 × 1.781 |
+| Dormouse | 1.271 × 1.400 × 1.072 |
+| Dragonfly | 2.047 × 1.400 × 1.919 |
+| Fox | 0.889 × 1.400 × 1.699 |
+| Hedgehog | 1.127 × 1.400 × 1.899 |
+| Otter | 1.140 × 1.400 × 0.724 |
+| Panda | 1.671 × 1.400 × 1.905 |
+| Rodent | 0.762 × 1.400 × 1.118 |
+| Semi | 1.280 × 1.400 × 1.070 |
+| Serpentine | 0.653 × 1.400 × 0.477 |
+| Stag | 0.901 × 1.400 × 0.496 |
+
+These are model bounding-box dimensions after normalization, not necessarily the animals’ apparent body dimensions (for example, wings, tails, or antlers can extend the bounds). The procedural Simple Animals are not passed through this GLB normalization and are not included here.
+
+## Turn 135
+
+### User
+
+ensure that for those animals that the longest dimention is 1.4m apart from the dragonfly where the max width should be 1.8m
+
+### Assistant
+
+Updated the shared GLB normalizer: all final GLB animals now scale uniformly so their longest bounding-box dimension is 1.4 m, except Dragonfly, whose width is normalized to 1.8 m. Both WebXR and 8th Wall use this shared loader. Updated the developer notes and added regression tests.
+
+Updated dimensions (width × height × depth, metres):
+
+| Animal | Width × Height × Depth (m) |
+|---|---:|
+| Badger | 0.879 × 0.851 × 1.400 |
+| Bird | 1.142 × 1.400 × 1.080 |
+| Boar | 0.710 × 1.101 × 1.400 |
+| Dormouse | 1.271 × 1.400 × 1.072 |
+| Dragonfly | 1.800 × 1.231 × 1.688 |
+| Fox | 0.732 × 1.154 × 1.400 |
+| Hedgehog | 0.831 × 1.032 × 1.400 |
+| Otter | 1.140 × 1.400 × 0.724 |
+| Panda | 1.228 × 1.029 × 1.400 |
+| Rodent | 0.762 × 1.400 × 1.118 |
+| Semi | 1.280 × 1.400 × 1.070 |
+| Serpentine | 0.653 × 1.400 × 0.477 |
+| Stag | 0.901 × 1.400 × 0.496 |
+
+Validation: the focused GLB normalization tests passed (6 tests), the production build passed with the existing large-chunk advisory, and `git diff --check` passed.
+
+## Turn 136
+
+### User
+
+1. double check logic, does it make sense? are there any errors or questions to discuss?
+2. Do a thorough refactor check. is there any unused code? delete unused code for small parts, ask for big parts. are there any unused files? ask before deleting files. can some code be simplified or streamlined? do so if found. Any other options for refactor?
+3. is the test coverage sufficiant?
+4. where appropriate add small comments explaining the different functions, be short and concise, no need for elaborate comments.
+
+### Assistant
+
+Reviewed the app lifecycle and refactored territory/GPS tracking into [`src/hooks/useTerritoryTracking.ts`](./src/hooks/useTerritoryTracking.ts). Extracted the Help panel, debug panel, and WebXR DOM overlay into focused components. Reduced `App.tsx` from 1,045 to 628 lines. Removed two unreferenced location-access components and their obsolete test, plus disabled screen-space fallback scaffolding, with the user's approval.
+
+Fixed a Stop-AR-during-8th-Wall-startup race: pending runtime loads are now invalidated when stopped, and stale startup callbacks cannot restore the session. Reused the initial camera-permission request across React Strict Mode effect replay. Removed unused declarations from `CreatureModel.tsx`, enabled TypeScript unused-local and unused-parameter checks, simplified redundant JSX, added concise comments, and updated developer notes.
+
+Added App session/survey integration tests, territory movement and permission-recovery tests, Help and debug panel tests, and an 8th Wall startup-cancellation test. All 70 tests pass; the production build and unused checks pass. The existing large-chunk build advisory remains. Coverage percentages could not be collected because `@vitest/coverage-v8` is not installed; no tooling dependency was added. Physical-device AR validation is still required.
+
+## Turn 137
+
+### User
+
+can all other .geojson files apart from map.geojson be deleted?
+
+Yes, delete them and update dependent tests/docs
+
+### Assistant
+
+Deleted the five non-combined GeoJSON assets (`animal-areas.geojson`, `bülach.geojson`, `germany.geojson`, `irchel.geojson`, and `switzerland.geojson`). The app already loads only `map.geojson`. Updated territory tests to use `map.geojson` or small in-memory fixtures, and updated the developer-note attribution to refer to the combined map. The production build now emits only `dist/data/map.geojson`.
+
+Validation: all 70 tests pass, the production build passes with the existing large-chunk advisory, and `git diff --check` passes.
+
+## Turn 138
+
+### User
+
+double check again that all of the code and files is acctually used not just for tests.
+
+### Assistant
+
+Audited production imports, exported-symbol references, runtime data, and model assets. All 45 source modules are reachable from the app entry point, all 13 public GLB models match the animal registry, and only `map.geojson` is present in the source and build data folders.
+
+Removed territory assignment APIs and compatibility types that were referenced only by tests and separate GeoJSON files, plus the test-only `isAnimalId` helper and its duplicate assertions. Removed the unused `package.json` `main` entry pointing to nonexistent `index.js`. Updated the README and developer notes to name the combined map, and marked the completed logic/refactor audit items in TODO.
+
+No whole files were deleted during this audit. The README variants, transcript/archive and survey notes, TODO, and developer notes serve human documentation/history roles. `dist/` is generated output used for preview/deployment; GitHub Actions rebuilds it from source.
+
+Validation: all 60 remaining tests pass, TypeScript and the production build pass with the existing large-chunk advisory, and `git diff --check` passes.

@@ -24,7 +24,7 @@ describe("animal GLB asset URLs", () => {
     expect(() => getAnimalGLBUrl("unoptimized/fox.glb")).toThrow("GLB filename");
   });
 
-  it("normalizes the model height and places the full mesh bounds on the floor", () => {
+  it("normalizes the longest model dimension and places the bounds on the floor", () => {
     const root = new Group();
     const mesh = new Mesh(new BoxGeometry(2, 4, 6), new MeshBasicMaterial());
     mesh.position.set(3, -1, 5);
@@ -35,15 +35,29 @@ describe("animal GLB asset URLs", () => {
     const size = bounds.getSize(new Vector3());
     const center = bounds.getCenter(new Vector3());
 
-    expect(size.y).toBeCloseTo(1.4);
+    expect(size.z).toBeCloseTo(1.4);
+    expect(size.x).toBeCloseTo(2 / 6 * 1.4);
+    expect(size.y).toBeCloseTo(4 / 6 * 1.4);
     expect(bounds.min.y).toBeCloseTo(0);
     expect(center.x).toBeCloseTo(0);
     expect(center.z).toBeCloseTo(0);
   });
 
-  it("rejects models without measurable height", () => {
+  it("normalizes the Dragonfly width to 1.8 m", () => {
+    const root = new Group();
+    root.add(new Mesh(new BoxGeometry(4, 2, 1), new MeshBasicMaterial()));
+
+    const normalized = normalizeAnimalModel(root, "optimized/Dragonfly.glb");
+    const size = new Box3().setFromObject(normalized).getSize(new Vector3());
+
+    expect(size.x).toBeCloseTo(1.8);
+    expect(size.y).toBeCloseTo(0.9);
+    expect(size.z).toBeCloseTo(0.45);
+  });
+
+  it("rejects models without measurable dimensions", () => {
     expect(() => normalizeAnimalModel(new Group(), "empty.glb")).toThrow(
-      'Animal model "empty.glb" has no measurable height.',
+      'Animal model "empty.glb" has no measurable dimensions.',
     );
   });
 });

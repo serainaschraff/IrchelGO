@@ -18,7 +18,6 @@ import {
   distanceBetweenLocations,
   encounterRules,
   getAnimalDefinition,
-  isAnimalId,
   shouldStartEncounterAfterCameraPan,
   type AnimalId,
   type CameraPanState,
@@ -80,13 +79,11 @@ describe("animal registry", () => {
 
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) {
-      expect(isAnimalId(id)).toBe(true);
       expect(getAnimalDefinition(id).id).toBe(id);
     }
   });
 
   it("rejects unknown IDs and throws when asked to resolve one", () => {
-    expect(isAnimalId("unregistered-animal")).toBe(false);
     expect(() => getAnimalDefinition("unregistered-animal" as AnimalId)).toThrow(
       'Animal "unregistered-animal" is not registered.',
     );

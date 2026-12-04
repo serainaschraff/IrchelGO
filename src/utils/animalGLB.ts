@@ -4,19 +4,29 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { disposeThreeObject } from "./three";
 
-const TARGET_ANIMAL_HEIGHT = 1.4;
+const TARGET_LONGEST_DIMENSION = 1.4;
+const TARGET_DRAGONFLY_WIDTH = 1.8;
 
 export function normalizeAnimalModel(model: Group, fileName: string): Group {
   model.updateMatrixWorld(true);
   const bounds = new Box3().setFromObject(model);
   const size = bounds.getSize(new Vector3());
+  const isDragonfly =
+    fileName.replace(/\\/g, "/").split("/").at(-1)?.toLowerCase() ===
+    "dragonfly.glb";
+  const normalizationDimension = isDragonfly
+    ? size.x
+    : Math.max(size.x, size.y, size.z);
 
-  if (!Number.isFinite(size.y) || size.y <= 0) {
+  if (!Number.isFinite(normalizationDimension) || normalizationDimension <= 0) {
     disposeThreeObject(model);
-    throw new Error(`Animal model "${fileName}" has no measurable height.`);
+    throw new Error(`Animal model "${fileName}" has no measurable dimensions.`);
   }
 
-  model.scale.multiplyScalar(TARGET_ANIMAL_HEIGHT / size.y);
+  const targetDimension = isDragonfly
+    ? TARGET_DRAGONFLY_WIDTH
+    : TARGET_LONGEST_DIMENSION;
+  model.scale.multiplyScalar(targetDimension / normalizationDimension);
   model.updateMatrixWorld(true);
   const normalizedBounds = new Box3().setFromObject(model);
   const center = normalizedBounds.getCenter(new Vector3());

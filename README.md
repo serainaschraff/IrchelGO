@@ -59,7 +59,7 @@ In WebXR mode, the app uses a viewer-based plane hit test. It places the animal 
 
 For devices without a usable WebXR path, the app can use the separate 8th Wall tracking pipeline. Keep its camera pipeline separate from WebXR.
 
-Use the **Help** panel for user-facing status, including the active AR system and whether a confirmed or estimated plane was used. Append `?debug=1` to show developer diagnostics; the on-page log condenses consecutive no-hit samples into a timestamp range and can be copied after leaving AR. Add `?force8thwall=1` to start 8th Wall instead of WebXR. `?outside=1` changes the GPS move-on distance from 10 m to 25 m; it does not change the AR placement distance. `?animal=1` opens a standalone, tap-to-advance animal gallery; it uses no GPS or AR session. Flags can be combined, for example `?debug=1&ch=1`.
+Use the **Help** panel for user-facing status, including the active AR system and whether a confirmed or estimated plane was used. Append `?debug=1` to show developer diagnostics; the on-page log condenses consecutive no-hit samples into a timestamp range and can be copied after leaving AR. Add `?force8thwall=1` to start 8th Wall instead of WebXR. `?outside=1` changes the GPS move-on distance from 10 m to 25 m; it does not change the AR placement distance. `?animal=1` opens a standalone, tap-to-advance animal gallery; it uses no GPS or AR session. Flags can be combined, for example `?debug=1&force8thwall=1`.
 
 The welcome screen appears before camera and location permission prompts, which begin after a two-second delay. If either permission is denied, the welcome page remains visible and the Help panel reports the access status.
 
@@ -69,7 +69,7 @@ AR behavior depends on the device, browser, permissions, lighting, and detected 
 
 GitHub Pages is configured through [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml). The project-site URL is `https://serainaschraff.github.io/IrchelGO/`; set the repository's Pages source to **GitHub Actions** and push to the configured branch to publish.
 
-Deploy the complete `dist/` output, including the animal-area GeoJSON and 8th Wall runtime files. Test the deployed HTTPS site on the target devices and preserve the 8th Wall license and attribution.
+Deploy the complete `dist/` output, including `data/map.geojson` and the 8th Wall runtime files. Test the deployed HTTPS site on the target devices and preserve the 8th Wall license and attribution.
 
 ## More developer information
 
