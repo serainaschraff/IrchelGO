@@ -7,6 +7,7 @@ import {
   assignMapAnimalsToTerritories,
   assignIrchelAnimalsToTerritories,
   assignAnimalsToCantonTerritories,
+  getTerritoryLocationStatus,
   isAreaNameTerritoryProperties,
   isCantonTerritoryProperties,
   isMapTerritoryProperties,
@@ -77,6 +78,23 @@ describe("territory property guards", () => {
       areaId: "canton-zh",
       areaName: "Canton Zürich",
     })).toBe(false);
+  });
+});
+
+describe("getTerritoryLocationStatus", () => {
+  it("uses grammatical names for country, canton, and local area locations", () => {
+    expect(getTerritoryLocationStatus("Germany", "Germany", 4.7)).toBe(
+      "Location acquired (±5 m). You are in Germany.",
+    );
+    expect(getTerritoryLocationStatus("Zurich", "Switzerland", 8)).toBe(
+      "Location acquired (±8 m). You are in the Canton of Zurich.",
+    );
+    expect(getTerritoryLocationStatus("park", "Irchel", 3)).toBe(
+      "Location acquired (±3 m). You are in the park area.",
+    );
+    expect(getTerritoryLocationStatus("goats", "Bülach", 2)).toBe(
+      "Location acquired (±2 m). You are in the goats area.",
+    );
   });
 });
 

@@ -32,9 +32,17 @@ import {
 } from "./utils/runtimeOptions";
 import {
   assignMapAnimalsToTerritories,
+  getTerritoryLocationStatus,
   isMapTerritoryProperties,
   type AnimalAreaProperties,
 } from "./utils/territories";
+import {
+  buildSurveyUrl,
+  getSurveyAreaForSource,
+  type SurveyARMode,
+  type SurveyArea,
+  type SurveySession,
+} from "./utils/survey";
 
 const xrStore = createXRStore({
   offerSession: false,
@@ -116,6 +124,8 @@ export default function App() {
     const [checkingMotionSensors, setCheckingMotionSensors] = useState(false);
     const [selectedAnimalId, setSelectedAnimalId] = useState<AnimalId | null>(null);
     const [currentAnimalId, setCurrentAnimalId] = useState<AnimalId | null>(null);
+    const [completedSurveySession, setCompletedSurveySession] =
+      useState<SurveySession | null>(null);
     const [previousEncounters, setPreviousEncounters] = useState<AnimalId[]>([]);
     const [encounterNumber, setEncounterNumber] = useState(0);
     const [locationStatus, setLocationStatus] = useState("Loading animal areas...");
@@ -135,6 +145,14 @@ export default function App() {
     const lastEncounterPosition = useRef<GeolocationCoordinates | null>(null);
     const lastEightWallStatusRef = useRef<string | null>(null);
     const lastGpsDebugAreaRef = useRef<string | null>(null);
+    const currentSurveyAreaRef = useRef<SurveyArea | null>(null);
+    const selectedSurveyAreaRef = useRef<SurveyArea | null>(null);
+    const activeSurveySessionRef = useRef<{
+      arMode: SurveyARMode;
+      areas: Set<SurveyArea>;
+      overall: number;
+      animals: Set<AnimalId>;
+    } | null>(null);
 
     const recordDebugEvent = useCallback((message: string) => {
       if (!debugEnabled) return;
@@ -176,6 +194,30 @@ export default function App() {
 
       currentAnimalIdRef.current = animalId;
       setCurrentAnimalId(animalId);
+      const activeSurveySession = activeSurveySessionRef.current;
+      if (activeSurveySession) {
+        activeSurveySession.overall += 1;
+        activeSurveySession.animals.add(animalId);
+        if (selectedSurveyAreaRef.current) {
+          activeSurveySession.areas.add(selectedSurveyAreaRef.current);
+        }
+      }
+    }
+
+    function beginSurveySession(arMode: SurveyARMode) {
+      activeSurveySessionRef.current = {
+        arMode,
+        areas: new Set(),
+        overall: 0,
+        animals: new Set(),
+      };
+      selectedSurveyAreaRef.current = null;
+      setCompletedSurveySession(null);
+    }
+
+    function cancelSurveySession() {
+      activeSurveySessionRef.current = null;
+      selectedSurveyAreaRef.current = null;
     }
 
     function startRandomEncounter() {
@@ -187,6 +229,7 @@ export default function App() {
       archiveCurrentEncounter();
       const animal = chooseRandomAnimal(animals);
       selectedAnimalIdRef.current = animal.id;
+      selectedSurveyAreaRef.current = currentSurveyAreaRef.current;
       setSelectedAnimalId(animal.id);
       encounterNumberRef.current += 1;
       setEncounterNumber(encounterNumberRef.current);
@@ -197,8 +240,19 @@ export default function App() {
       recordDebugEvent("AR: session closed; encounter state cleared.");
       isArActiveRef.current = false;
       activeXRSessionRef.current = null;
+      const activeSurveySession = activeSurveySessionRef.current;
+      if (activeSurveySession) {
+        setCompletedSurveySession({
+          arMode: activeSurveySession.arMode,
+          areas: [...activeSurveySession.areas],
+          overall: activeSurveySession.overall,
+          unique: activeSurveySession.animals.size,
+        });
+      }
+      cancelSurveySession();
       archiveCurrentEncounter();
       clearSelectedAnimal();
+      currentSurveyAreaRef.current = null;
       lastEncounterPosition.current = null;
       setPlaneUseStatus(null);
       setXrError(null);
@@ -284,6 +338,7 @@ export default function App() {
                   if (currentAreaIdRef.current !== null) {
                     currentAreaIdRef.current = null;
                     animalPoolRef.current = [];
+                    currentSurveyAreaRef.current = null;
                     lastEncounterPosition.current = null;
                     archiveCurrentEncounter();
                     clearSelectedAnimal();
@@ -295,6 +350,9 @@ export default function App() {
                 }
 
                 const { areaId, areaName, animals } = feature.properties;
+                currentSurveyAreaRef.current = feature.properties.source
+                  ? getSurveyAreaForSource(feature.properties.source)
+                  : null;
                 if (debugEnabled && lastGpsDebugAreaRef.current !== areaId) {
                   lastGpsDebugAreaRef.current = areaId;
                   recordDebugEvent(
@@ -320,7 +378,11 @@ export default function App() {
                 }
 
                 setLocationStatus(
-                  `Location acquired (±${Math.round(coords.accuracy)} m). You are in the ${areaName}.`,
+                  getTerritoryLocationStatus(
+                    areaName,
+                    feature.properties.source,
+                    coords.accuracy,
+                  ),
                 );
               },
               (error) => {
@@ -431,6 +493,7 @@ export default function App() {
             `blend=${session.environmentBlendMode}, enabledFeatures=${session.enabledFeatures?.join(",") ?? "not reported"}.`,
         );
         activeXRSessionRef.current = session;
+        beginSurveySession("WebXR");
         session.addEventListener("visibilitychange", () => {
           recordDebugEvent(`WebXR: visibility changed to ${session.visibilityState}.`);
         });
@@ -447,6 +510,7 @@ export default function App() {
         );
         setXrError(null);
       } catch (error) {
+        cancelSurveySession();
         recordDebugEvent(`WebXR: startup failed: ${String(error)}`);
         isArActiveRef.current = false;
         console.error("Failed to start AR session:", error);
@@ -476,10 +540,12 @@ export default function App() {
       const canvas = eightWallCanvasRef.current;
       if (!canvas) {
         recordDebugEvent("8th Wall: camera canvas was not available.");
+        cancelSurveySession();
         finishARSession();
         setXrError("Could not create the 8th Wall camera canvas.");
         return;
       }
+      beginSurveySession("8thWall");
       startRandomEncounter();
       try {
         await startEightWall({
@@ -514,6 +580,7 @@ export default function App() {
           encounterNumber: encounterNumberRef.current,
         });
       } catch (error) {
+        cancelSurveySession();
         recordDebugEvent(`8th Wall: startup failed: ${String(error)}`);
         console.error("Failed to start 8th Wall AR:", error);
         stopEightWall();
@@ -622,10 +689,10 @@ export default function App() {
         </p>
         <p>
           {planeUseStatus === "confirmed"
-            ? "A confirmed plane was used."
+            ? "A confirmed surface is being used."
             : planeUseStatus === "estimated"
-              ? "An estimated plane was used."
-              : "No plane has been used yet."}
+              ? "An estimated surface is being used."
+              : "No suitable surface has been detected at the moment."}
         </p>
         <h3>Location</h3>
         <p>{locationStatus}</p>
@@ -638,19 +705,21 @@ export default function App() {
             Request location access again
           </button>
         ) : null}
-        <h3>Camera access</h3>
-        <p>{cameraAccessStatus}</p>
-        {experienceMode === "idle" &&
-        (cameraAccessStatus.toLowerCase().includes("unavailable") ||
-          cameraAccessStatus.toLowerCase().includes("denied")) ? (
-          <button
-            className="permission-retry-button"
-            type="button"
-            onClick={retryCameraAccess}
-            disabled={cameraAccessStatus === "Requesting camera access..."}
-          >
-            Request camera access again
-          </button>
+        {cameraAccessStatus.toLowerCase().includes("unavailable") ||
+        cameraAccessStatus.toLowerCase().includes("denied") ? (
+          <>
+            <h3>Camera access</h3>
+            <p>{cameraAccessStatus}</p>
+            {experienceMode === "idle" ? (
+              <button
+                className="permission-retry-button"
+                type="button"
+                onClick={retryCameraAccess}
+              >
+                Request camera access again
+              </button>
+            ) : null}
+          </>
         ) : null}
         {currentAnimalName ? (
           <>
@@ -829,6 +898,16 @@ export default function App() {
           >
             {forceEightWallEnabled ? "Start 8th Wall AR" : "Start Game!"}
           </button>
+          {completedSurveySession ? (
+            <a
+              className="take-survey-button"
+              href={buildSurveyUrl(completedSurveySession)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Take Survey
+            </a>
+          ) : null}
           {!startupPermissionsSettled ? (
             <p className="welcome-hint">Preparing camera and location access…</p>
           ) : xrSupported === null && !forceEightWallEnabled ? (

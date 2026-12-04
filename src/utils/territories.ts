@@ -19,6 +19,20 @@ export type MapTerritoryProperties = TerritoryProperties & {
   source: TerritorySource;
 };
 
+export function getTerritoryLocationStatus(
+  areaName: string,
+  source: TerritorySource | undefined,
+  accuracyMeters: number,
+): string {
+  const locationDescription = source === "Germany"
+    ? "You are in Germany."
+    : source === "Switzerland"
+      ? `You are in the Canton of ${areaName}.`
+      : `You are in the ${areaName} area.`;
+
+  return `Location acquired (±${Math.round(accuracyMeters)} m). ${locationDescription}`;
+}
+
 export type CantonTerritoryProperties = {
   areaId: string;
   areaName: string;
@@ -33,6 +47,7 @@ export type AnimalAreaProperties = {
   cantonISO?: string;
   fid?: number;
   area?: string;
+  source?: TerritorySource;
   [key: string]: unknown;
 };
 

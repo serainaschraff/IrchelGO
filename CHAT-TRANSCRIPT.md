@@ -1950,3 +1950,83 @@ simple_when_enabled
 Changed the runtime to load only `public/data/map.geojson` and removed the `ch` and `buli` map-selection flags. Irchel and B?lach still use their configured area assignments. Germany and Switzerland choose a random animal each encounter from final animals by default. Per the clarification `simple_when_enabled`, Germany uses the simple roster when `?simple=1`; Switzerland uses the previous per-canton assignments in simple mode and the random final roster otherwise.
 
 Updated tests, README, and developer notes. Validation: production build passed with the existing large-chunk advisory; all 57 tests passed. The combined map and source-specific assignments are covered by territory tests.
+
+## Turn 127
+
+### User
+
+1. Help Menu: do not provide Camera Access subheader if everything works smoothly
+2. Help Menu: Location: Ensure that the full sentence makes sense. Now I get you are in the Zurich, which should be in the Canton of Zurich. furthermore in the Germany also makes no sense, so doublechek for grammatical correctness.
+
+### Assistant
+
+Updated the Help menu so the Camera access section appears only when access is unavailable or denied. Normal and in-progress camera access no longer adds that subheader.
+
+Corrected location wording by map source: Switzerland now reports ?You are in the Canton of Zurich.?; Germany reports ?You are in Germany.?; Irchel and B?lach report the named area (for example, ?You are in the park area.?). Added tests for these cases.
+
+Validation: the focused territory tests passed (15 tests), `npm.cmd run build` passed with the existing large-chunk advisory, and `git diff --check` passed.
+
+## Turn 128
+
+### User
+
+if the dist models are not needed to be commited an pushed, why is there a .gitkeep file in there? is the other .gitkeep file needed as well?
+
+### Assistant
+
+Vite copies the contents of `public/` into `dist/`, so `public/models/.gitkeep` was being copied into `dist/models/`. The `dist` copy is generated and should not be committed separately. The `public` placeholder is also unnecessary now because the model files in `public/models/` are tracked and keep that directory in Git. Removed the tracked `public/models/.gitkeep`; also removed its current generated copy from `dist/models/`. The actual GLB files are unchanged.
+
+No build was needed for this file-only cleanup. `git diff --check` passes.
+
+## Turn 129
+
+### User
+
+create a new read me file. this should currently not overwrite the one which is present. do not consider the data present in the read me or developer notes to write this file. unless strictly needed for context
+
+### User clarification
+
+project introduction and light user guide. target audience is our geography profesor.
+
+### Assistant
+
+Created a separate [`README-new.md`](./README-new.md) with a concise project introduction and light user guide for a geography professor. It explains how to start and use the AR experience, permissions and device dependence, the mapped areas, and the high-level encounter behavior. It was written from the application interface and behavior, not by reusing the existing README or developer notes. The existing `README.md` was left unchanged.
+
+Validation: confirmed the new file has the expected introduction and guide sections; `git diff --check` passes.
+
+## Turn 130
+
+### User
+
+once the AR has been closed again add a button underneath the start game button called "Take Survey" this button should open a new tab leading to the following website:
+https://www.uzh.ch/zi/cl/surveys/index.php/799433?lang=en&AR={WebXR,8thWall}&Area={Irchel,Bulach,CH,DE} where the parts within the curley brakets get filled according to the just experienced AR session. in case that there have been any animals of different areas displayed concat the differnt area names with "-"
+
+### Assistant
+
+Added a **Take Survey** link below **Start Game!** after an AR session ends. It opens the UZH survey in a new tab with the AR mode (`WebXR` or `8thWall`) and the distinct areas where animals were actually placed. Area values map to `Irchel`, `Bulach`, `CH`, and `DE` and are joined with hyphens in encounter order. The link is hidden during an active session and updates after the next completed session.
+
+Added tests for source-to-survey area mapping and URL parameters, and updated the separate professor-facing guide. Validation: production build passed with the existing large-chunk advisory; all 64 tests passed; `git diff --check` passed.
+
+## Turn 131
+
+### User
+
+can the files in dist/model be deleted?
+
+### Assistant
+
+Yes. The GLBs in `dist/models/` are generated copies and do not need to be committed separately. The originals in `public/models/` are tracked. `npm run build` recopies those source models into `dist/models/`, and the Pages deployment builds and uploads `dist`; therefore, remove the generated copies only if you will rebuild before previewing or deploying. Do not remove the originals from `public/models/`, or the next build will have no models to copy. No files were deleted in response to this question.
+
+## Turn 132
+
+### User
+
+1. would adding a git ignore file ensure that those files do no longer show up in the changed files for git?
+2. for the survey link add ?No_1={overall}?No_2={unique}, replace the place holder with the number of encountered animals.
+
+### Assistant
+
+1. Yes. The repository already has a `.gitignore`; added `/dist/models/` so generated model copies no longer show as untracked changes. Ignore rules do not remove files that are already tracked; in this worktree no `dist/models` files are tracked.
+2. Added `No_1` as the total number of animals successfully placed during the session and `No_2` as the number of distinct animal IDs placed. The survey link includes both numeric values.
+
+Validation: the survey tests passed (6 tests), the production build passed with the existing large-chunk advisory, and `git diff --check` passed. Confirmed Git ignores `dist/models/Badger.glb` while the source models remain unaffected.

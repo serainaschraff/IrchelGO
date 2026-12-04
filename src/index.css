@@ -191,6 +191,27 @@ body {
   opacity: 0.7;
 }
 
+.take-survey-button {
+  display: inline-block;
+  min-width: 180px;
+  margin-top: 12px;
+  padding: 12px 28px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 999px;
+  background: rgba(15, 24, 30, 0.32);
+  color: white;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  text-decoration: none;
+  backdrop-filter: blur(4px);
+}
+
+.take-survey-button:focus-visible {
+  outline: 2px solid #f2c877;
+  outline-offset: 3px;
+}
+
 .welcome-panel .welcome-hint {
   margin: 12px 0 0;
   font-size: 0.9rem;
