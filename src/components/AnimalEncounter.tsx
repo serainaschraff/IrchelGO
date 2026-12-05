@@ -3,9 +3,11 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useXR, useXRHitTest } from "@react-three/xr";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import GLBAnimalModel from "./GLBAnimalModel";
+import AnimalLocator from "./AnimalLocator";
 import {
   getDetectedSurfacePlacementTarget,
   getSampledSurfacePlacementTarget,
+  PREFERRED_SURFACE_DISTANCE_METERS,
 } from "../utils/surfacePlacement";
 import {
   getAnimalDefinition,
@@ -207,9 +209,9 @@ export default function AnimalEncounter({
             fallbackTarget?.reachedPreferredDistance ??
             false;
           placementStatus = reachedPreferredDistance
-            ? "Animal placed 5 m away on the detected surface."
+            ? `Animal placed ${PREFERRED_SURFACE_DISTANCE_METERS} m away on the detected surface.`
             : detectedTarget
-              ? `Animal placed at the furthest point of the detected surface (${detectedTarget.distance.toFixed(1)} m; under 5 m).`
+              ? `Animal placed at the furthest point of the detected surface (${detectedTarget.distance.toFixed(1)} m; under ${PREFERRED_SURFACE_DISTANCE_METERS} m).`
               : `Animal placed at the furthest available surface hit (${(fallbackTarget?.distance ?? distance).toFixed(1)} m).`;
           placementCandidate = {
             position: [position.x, position.y + 0.005, position.z],
@@ -275,12 +277,15 @@ export default function AnimalEncounter({
   const animal = getAnimalDefinition(animalId);
   if (animal.glbFile) {
     return (
-      <GLBAnimalModel
-        glbFile={animal.glbFile}
-        position={placement.position}
-        rotation={[0, placement.yaw, 0]}
-        onStatus={updateStatus}
-      />
+      <>
+        <GLBAnimalModel
+          glbFile={animal.glbFile}
+          position={placement.position}
+          rotation={[0, placement.yaw, 0]}
+          onStatus={updateStatus}
+        />
+        <AnimalLocator position={placement.position} />
+      </>
     );
   }
   const AnimalModel = animal.WebXRModel;
@@ -288,9 +293,12 @@ export default function AnimalEncounter({
     throw new Error(`Animal "${animalId}" has no WebXR model or GLB file.`);
   }
   return (
-    <AnimalModel
-      position={placement.position}
-      rotation={[0, placement.yaw, 0]}
-    />
+    <>
+      <AnimalModel
+        position={placement.position}
+        rotation={[0, placement.yaw, 0]}
+      />
+      <AnimalLocator position={placement.position} />
+    </>
   );
 }

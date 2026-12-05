@@ -15,7 +15,7 @@ export type SurfacePlacementTarget = {
   reachedPreferredDistance: boolean;
 };
 
-export const PREFERRED_SURFACE_DISTANCE_METERS = 5;
+export const PREFERRED_SURFACE_DISTANCE_METERS = 3;
 
 const GEOMETRY_EPSILON = 1e-6;
 

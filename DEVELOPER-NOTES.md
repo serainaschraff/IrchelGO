@@ -17,7 +17,7 @@ IrchelGO is a Vite + React + TypeScript mobile AR experience for the University 
 
 `src/App.tsx` creates one module-level XR store with plane detection and hit testing enabled. `enterAR()` must remain behind an explicit user gesture; automatic session offer is disabled.
 
-Animal placement targets 5 m horizontally from the camera's ground projection along the hit direction. WebXR checks the detected plane polygon and uses the far edge when the 5 m target falls outside it. If plane bounds are unavailable, it uses 5 m only when the hit supports it, otherwise retaining that hit. 8th Wall estimates available extent from same-plane hit samples; feature-point plane estimates use their support points, so these fallback extents are approximate.
+Animal placement targets 3 m horizontally from the camera's ground projection along the hit direction. WebXR checks the detected plane polygon and uses the far edge when the 3 m target falls outside it. If plane bounds are unavailable, it uses 3 m only when the hit supports it, otherwise retaining that hit. 8th Wall estimates available extent from same-plane hit samples; feature-point plane estimates use their support points, so these fallback extents are approximate. A pulsing beacon marks the animal's location for 8 seconds after placement in both AR modes.
 
 The welcome screen is rendered immediately. The app waits two seconds before requesting camera access and starting GPS area matching. Permission failures stay on the welcome screen and are reported in Help; do not restore a separate permission-denied page.
 

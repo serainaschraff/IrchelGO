@@ -2182,3 +2182,25 @@ Is that what github deploys as pages?
 ### Assistant
 
 No, you do not need to push the `dist/` folder for this repository's Pages deployment. GitHub Actions checks out the source, installs dependencies, runs `npm run build`, then uploads and deploys the resulting `dist/` folder as the GitHub Pages site. That means GitHub deploys the built contents of `dist/`, but generates them during the workflow rather than using the committed copy.
+
+## Turn 142
+
+### User
+
+When using the app now there has been an issue that the placed animals are sometimes very small and almost impossible to find. What are possilble options to solve this issue?
+
+### Assistant
+
+The current placement targets 5 m when the surface supports it. Most GLB animals are normalized so their longest bounding-box dimension is 1.4 m (Dragonfly is 1.8 m wide), but a model's visible body can be much smaller than its full bounding box. Options include moving the preferred placement closer (for example 2.5–3 m), adding a temporary directional locator or pulsing marker, modestly increasing all model scales, or applying per-animal scale adjustments for species that are especially small or narrow. The most balanced first trial is a nearer target plus a temporary locator; per-animal scaling can follow if only certain species remain hard to see. Confirm which animals and AR mode are affected before tuning scale, and test changes on devices.
+
+## Turn 143
+
+### User
+
+proceed with the two recommended actions
+
+### Assistant
+
+Reduced the preferred animal placement distance from 5 m to 3 m in WebXR and 8th Wall, retaining furthest-supported placement on shorter surfaces. Added a pulsing beacon at the animal's location in both modes; it fades away after 8 seconds. Updated the README and developer notes.
+
+Validation: all 66 tests pass, the production build and TypeScript checks pass with the existing large-chunk advisory, and `git diff --check` passes. Physical-device testing is still needed to evaluate visibility and placement in real AR.

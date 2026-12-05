@@ -17,7 +17,15 @@ import {
   type AnimalId,
 } from "./animals";
 import { loadAnimalGLB } from "./animalGLB";
-import { getSampledSurfacePlacementTarget } from "./surfacePlacement";
+import {
+  getSampledSurfacePlacementTarget,
+  PREFERRED_SURFACE_DISTANCE_METERS,
+} from "./surfacePlacement";
+import {
+  createAnimalLocator,
+  updateAnimalLocator,
+  type AnimalLocator,
+} from "./animalLocator";
 import { disposeThreeObject } from "./three";
 
 type StartEightWallOptions = {
@@ -124,6 +132,8 @@ let pipelineInstalled = false;
 let activeScene: Scene | null = null;
 let activeCamera: Camera | null = null;
 let activeAnimal: Group | null = null;
+let activeLocator: AnimalLocator | null = null;
+let locatorStartedAt = 0;
 let loadingAnimal = false;
 let pendingPlacementToken = 0;
 let activeCanvas: HTMLCanvasElement | null = null;
@@ -687,6 +697,10 @@ async function placeAnimalFromSurfaceHit(hit: EightWallHit, status: string) {
   animal.quaternion.copy(rotation);
   scene.add(animal);
   activeAnimal = animal;
+  activeLocator = createAnimalLocator();
+  activeLocator.position.set(hit.position.x, hit.position.y + 0.005, hit.position.z);
+  scene.add(activeLocator);
+  locatorStartedAt = performance.now();
   loadingAnimal = false;
   encounterDirection = getCameraDirection();
   cameraPanState.latched = false;
@@ -695,9 +709,18 @@ async function placeAnimalFromSurfaceHit(hit: EightWallHit, status: string) {
   onStatusChange(status);
 }
 
+function removeActiveLocator() {
+  if (!activeLocator) return;
+  activeScene?.remove(activeLocator);
+  disposeThreeObject(activeLocator);
+  activeLocator = null;
+  locatorStartedAt = 0;
+}
+
 function removeActiveAnimal() {
   pendingPlacementToken += 1;
   loadingAnimal = false;
+  removeActiveLocator();
   if (!activeAnimal) return;
   activeScene?.remove(activeAnimal);
   disposeThreeObject(activeAnimal);
@@ -750,6 +773,9 @@ function installPipeline(api: ReadyEightWallApi) {
       }
 
       const now = performance.now();
+      if (activeLocator && !updateAnimalLocator(activeLocator, now - locatorStartedAt)) {
+        removeActiveLocator();
+      }
       checkForCameraPan(now);
       if (reality?.trackingStatus === "LIMITED") {
         const statusInterval = debugEnabled ? 1000 : 5000;
@@ -835,8 +861,8 @@ function installPipeline(api: ReadyEightWallApi) {
         const surfaceKind =
           bestSurfaceHit.type === "DETECTED_SURFACE" ? "detected" : "estimated";
         const placementStatus = surfacePlacement.reachedPreferredDistance
-          ? `Animal placed 5 m away on the ${surfaceKind} surface.`
-          : `Animal placed at the furthest sampled point of the ${surfaceKind} surface (${surfacePlacement.distance.toFixed(1)} m; under 5 m).`;
+          ? `Animal placed ${PREFERRED_SURFACE_DISTANCE_METERS} m away on the ${surfaceKind} surface.`
+          : `Animal placed at the furthest sampled point of the ${surfaceKind} surface (${surfacePlacement.distance.toFixed(1)} m; under ${PREFERRED_SURFACE_DISTANCE_METERS} m).`;
         placeAnimalFromSurfaceHit(
           surfacePlacement.hit,
           placementStatus,
@@ -845,8 +871,8 @@ function installPipeline(api: ReadyEightWallApi) {
         placeAnimalFromSurfaceHit(
           featureEstimate.hit,
           featureEstimate.reachedPreferredDistance
-            ? `Experimental plane estimated from ${featureEstimate.supportCount} feature points; animal placed 5 m away.`
-            : `Experimental plane estimated from ${featureEstimate.supportCount} feature points; animal placed at the furthest sampled point (${featureEstimate.distanceFromCamera.toFixed(1)} m; under 5 m).`,
+            ? `Experimental plane estimated from ${featureEstimate.supportCount} feature points; animal placed ${PREFERRED_SURFACE_DISTANCE_METERS} m away.`
+            : `Experimental plane estimated from ${featureEstimate.supportCount} feature points; animal placed at the furthest sampled point (${featureEstimate.distanceFromCamera.toFixed(1)} m; under ${PREFERRED_SURFACE_DISTANCE_METERS} m).`,
         );
       }
     },
