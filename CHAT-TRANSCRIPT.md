@@ -2204,3 +2204,15 @@ proceed with the two recommended actions
 Reduced the preferred animal placement distance from 5 m to 3 m in WebXR and 8th Wall, retaining furthest-supported placement on shorter surfaces. Added a pulsing beacon at the animal's location in both modes; it fades away after 8 seconds. Updated the README and developer notes.
 
 Validation: all 66 tests pass, the production build and TypeScript checks pass with the existing large-chunk advisory, and `git diff --check` passes. Physical-device testing is still needed to evaluate visibility and placement in real AR.
+
+## Turn 144
+
+### User
+
+change the beacon ring at the bottom to be a bit wider. additionally add an arrow pointing towards the animal whenever the animal is placed but not currently displayed in the camera view.
+
+### Assistant
+
+Widened the beacon's ground ring and added a camera-facing arrow in both WebXR and 8th Wall. The arrow appears while the animal's position is outside the camera frame and is hidden when it comes back into view. Updated the README and developer notes.
+
+Validation: all 70 tests pass, the production build and TypeScript checks pass with the existing large-chunk advisory, and `git diff --check` passes. The arrow is based on camera-frustum visibility; it does not detect occlusion by real-world objects. Physical-device testing is needed to verify the indicator placement and readability.

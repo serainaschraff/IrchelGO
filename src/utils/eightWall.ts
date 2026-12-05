@@ -22,8 +22,11 @@ import {
   PREFERRED_SURFACE_DISTANCE_METERS,
 } from "./surfacePlacement";
 import {
+  createAnimalDirectionArrow,
   createAnimalLocator,
+  updateAnimalDirectionArrow,
   updateAnimalLocator,
+  type AnimalDirectionArrow,
   type AnimalLocator,
 } from "./animalLocator";
 import { disposeThreeObject } from "./three";
@@ -133,6 +136,7 @@ let activeScene: Scene | null = null;
 let activeCamera: Camera | null = null;
 let activeAnimal: Group | null = null;
 let activeLocator: AnimalLocator | null = null;
+let activeDirectionArrow: AnimalDirectionArrow | null = null;
 let locatorStartedAt = 0;
 let loadingAnimal = false;
 let pendingPlacementToken = 0;
@@ -701,6 +705,10 @@ async function placeAnimalFromSurfaceHit(hit: EightWallHit, status: string) {
   activeLocator.position.set(hit.position.x, hit.position.y + 0.005, hit.position.z);
   scene.add(activeLocator);
   locatorStartedAt = performance.now();
+  if (activeCamera) {
+    activeDirectionArrow = createAnimalDirectionArrow();
+    activeCamera.add(activeDirectionArrow);
+  }
   loadingAnimal = false;
   encounterDirection = getCameraDirection();
   cameraPanState.latched = false;
@@ -717,10 +725,18 @@ function removeActiveLocator() {
   locatorStartedAt = 0;
 }
 
+function removeActiveDirectionArrow() {
+  if (!activeDirectionArrow) return;
+  activeCamera?.remove(activeDirectionArrow);
+  disposeThreeObject(activeDirectionArrow);
+  activeDirectionArrow = null;
+}
+
 function removeActiveAnimal() {
   pendingPlacementToken += 1;
   loadingAnimal = false;
   removeActiveLocator();
+  removeActiveDirectionArrow();
   if (!activeAnimal) return;
   activeScene?.remove(activeAnimal);
   disposeThreeObject(activeAnimal);
@@ -775,6 +791,18 @@ function installPipeline(api: ReadyEightWallApi) {
       const now = performance.now();
       if (activeLocator && !updateAnimalLocator(activeLocator, now - locatorStartedAt)) {
         removeActiveLocator();
+      }
+      if (activeAnimal && activeDirectionArrow && activeCamera) {
+        const targetPosition = activeAnimal.position.clone();
+        targetPosition.y += 0.7;
+        if (activeDirectionArrow.parent !== activeCamera) {
+          activeCamera.add(activeDirectionArrow);
+        }
+        updateAnimalDirectionArrow(
+          activeDirectionArrow,
+          targetPosition,
+          activeCamera,
+        );
       }
       checkForCameraPan(now);
       if (reality?.trackingStatus === "LIMITED") {

@@ -12,7 +12,7 @@ Irchel Go is a location-based augmented-reality experience for exploring the Uni
 
 The experience uses WebXR when available and can use 8th Wall as a fallback. Camera, location, and AR availability depend on the device, browser, permissions, and network context.
 
-Animals appear about 3 m away when the detected surface allows it, or at the furthest supported point on shorter surfaces. A pulsing locator marks each animal's position for the first 8 seconds of an encounter.
+Animals appear about 3 m away when the detected surface allows it, or at the furthest supported point on shorter surfaces. A pulsing locator marks each animal's position for the first 8 seconds of an encounter. When the animal is outside the camera frame, an on-screen arrow points toward it.
 
 ## Mapped areas
 
